@@ -176,6 +176,143 @@ def show_ai_error(error: Exception) -> None:
     st.error(str(error))
 
 
+def apply_modern_theme() -> None:
+    st.markdown(
+        """
+        <style>
+        :root {
+            --accent: #5b7cfa;
+            --accent-dark: #405cf5;
+            --ink: #172033;
+            --muted: #68738a;
+            --surface: #ffffff;
+            --soft: #f4f7fb;
+        }
+        .stApp {
+            background: linear-gradient(135deg, #f7f9fd 0%, #eef3ff 100%);
+            color: var(--ink);
+        }
+        [data-testid="stSidebar"] {
+            background: #111827;
+            border-right: 1px solid rgba(255,255,255,.08);
+        }
+        [data-testid="stSidebar"] * {
+            color: #f8fafc;
+        }
+        [data-testid="stSidebar"] [data-testid="stAlert"] {
+            background: rgba(255,255,255,.07);
+            border: 1px solid rgba(255,255,255,.12);
+        }
+        [data-testid="stHeader"] {
+            background: transparent;
+        }
+        [data-testid="stToolbar"] {
+            background: transparent;
+        }
+        .block-container {
+            max-width: 1180px;
+            padding-top: 2rem;
+            padding-bottom: 3rem;
+        }
+        h1, h2, h3 {
+            color: var(--ink);
+            letter-spacing: -.02em;
+        }
+        [data-testid="stTabs"] [role="tablist"] {
+            gap: .5rem;
+            background: rgba(255,255,255,.75);
+            border: 1px solid #e5eaf3;
+            border-radius: 14px;
+            padding: .35rem;
+            width: fit-content;
+        }
+        [data-testid="stTabs"] [role="tab"] {
+            border-radius: 10px;
+            color: var(--muted);
+            padding: .65rem 1rem;
+        }
+        [data-testid="stTabs"] [aria-selected="true"] {
+            background: var(--accent);
+            color: white;
+        }
+        [data-testid="stForm"], [data-testid="stVerticalBlockBorderWrapper"],
+        [data-testid="stExpander"] {
+            background: var(--surface);
+            border: 1px solid #e5eaf3;
+            border-radius: 16px;
+            box-shadow: 0 8px 28px rgba(35,48,82,.07);
+        }
+        [data-testid="stForm"] {
+            padding: 1.25rem;
+        }
+        [data-testid="stExpander"] {
+            margin-bottom: .65rem;
+        }
+        [data-testid="stExpander"] summary {
+            font-weight: 700;
+        }
+        .stTextInput input, .stTextArea textarea, [data-testid="stSelectbox"] > div {
+            border-radius: 10px !important;
+        }
+        .stButton button, .stFormSubmitButton button {
+            border: 0;
+            border-radius: 10px;
+            background: var(--accent);
+            color: white;
+            font-weight: 700;
+            box-shadow: 0 6px 16px rgba(91,124,250,.22);
+        }
+        .stButton button:hover, .stFormSubmitButton button:hover {
+            background: var(--accent-dark);
+            color: white;
+        }
+        [data-testid="stChatInput"] {
+            border-radius: 14px;
+            border: 1px solid #dbe3f0;
+            background: white;
+            box-shadow: 0 8px 28px rgba(35,48,82,.08);
+        }
+        [data-testid="stChatMessage"] {
+            border-radius: 14px;
+        }
+        .hero {
+            background: linear-gradient(120deg, #4f46e5, #2563eb 55%, #06b6d4);
+            border-radius: 22px;
+            padding: 1.6rem 1.8rem;
+            margin-bottom: 1.25rem;
+            color: white;
+            box-shadow: 0 18px 45px rgba(37,99,235,.18);
+        }
+        .hero h1 {
+            color: white;
+            margin: 0;
+        }
+        .hero p {
+            color: rgba(255,255,255,.86);
+            margin: .35rem 0 0;
+        }
+        @media (max-width: 700px) {
+            .block-container {
+                padding: 1rem .75rem 2rem;
+            }
+            [data-testid="stTabs"] [role="tablist"] {
+                width: 100%;
+            }
+            [data-testid="stTabs"] [role="tab"] {
+                flex: 1;
+                padding: .55rem .3rem;
+                font-size: .85rem;
+            }
+            .hero {
+                padding: 1.25rem;
+            }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def render_troubleshooting() -> None:
     st.subheader("Troubleshooting guide")
     st.write("Describe the symptoms and recent changes to get a structured, safety-first troubleshooting plan.")
@@ -263,8 +400,16 @@ def render_study_buddy() -> None:
 
 def main() -> None:
     st.set_page_config(page_title=APP_TITLE, page_icon="📱", layout="wide")
-    st.title("📱 Mobile Phone Technology")
-    st.caption("Practical maintenance guidance, structured troubleshooting, and an AI-powered study companion.")
+    apply_modern_theme()
+    st.markdown(
+        """
+        <div class="hero">
+            <h1>📱 Mobile Phone Technology</h1>
+            <p>Practical maintenance, structured troubleshooting, and AI-powered study support.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     if "study_messages" not in st.session_state:
         st.session_state.study_messages = []
