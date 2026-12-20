@@ -358,9 +358,9 @@ def apply_modern_theme() -> None:
             z-index: 1;
             width: 156px;
             height: 292px;
+            box-sizing: border-box;
             border: 1px solid #d5d9df;
             border-radius: 35px;
-            padding: 6px;
             background:
                 linear-gradient(112deg, #626a73 0%, #e1e4e6 12%, #6f7780 23%, #b8bec5 50%, #555e68 78%, #d2d7dc 100%);
             box-shadow:
@@ -368,33 +368,139 @@ def apply_modern_theme() -> None:
                 11px 6px 0 -2px #aab0b8,
                 24px 28px 42px rgba(0,0,0,.48),
                 inset 1px 0 2px rgba(255,255,255,.95);
-            transform: rotateY(-18deg) rotateX(5deg) rotateZ(-5deg);
             transform-style: preserve-3d;
-            animation: phone-float 7s ease-in-out infinite;
-            transition: transform .5s ease, box-shadow .5s ease;
+            animation: phone-rotation 18s linear infinite;
+            will-change: transform;
         }
         .hero-model-wrap:hover .phone-model {
-            transform: rotateY(-8deg) rotateX(1deg) rotateZ(-1deg) translateY(-5px);
-            box-shadow:
-                7px 3px 0 -1px #555d67,
-                11px 6px 0 -2px #aab0b8,
-                29px 35px 48px rgba(0,0,0,.54),
-                inset 1px 0 2px rgba(255,255,255,.95);
+            animation-play-state: paused;
+        }
+        .phone-screen, .phone-back {
+            position: absolute;
+            inset: 6px;
+            overflow: hidden;
+            border: 1px solid rgba(255,255,255,.32);
+            border-radius: 29px;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            transform-style: preserve-3d;
         }
         .phone-screen {
-            position: relative;
             display: flex;
-            height: 100%;
             flex-direction: column;
-            overflow: hidden;
             align-items: stretch;
-            border-radius: 29px;
             padding: 36px 12px 13px;
             background:
                 radial-gradient(ellipse at 70% 42%, rgba(98,174,211,.55), transparent 26%),
                 radial-gradient(ellipse at 23% 64%, rgba(79,110,175,.72), transparent 40%),
                 linear-gradient(156deg, #16283a, #0d1724 76%);
             box-shadow: inset 0 0 0 1px rgba(255,255,255,.09), inset 0 0 28px rgba(5,12,22,.55);
+            transform: translateZ(8px);
+        }
+        .phone-back {
+            background:
+                radial-gradient(ellipse at 20% 5%, rgba(255,255,255,.34), transparent 38%),
+                linear-gradient(132deg, #b9c0c8 0%, #737d89 22%, #aeb5bd 48%, #68727d 76%, #aab2bb 100%);
+            box-shadow: inset 0 0 0 1px rgba(255,255,255,.2);
+            transform: rotateY(180deg) translateZ(8px);
+        }
+        .phone-camera-island {
+            position: absolute;
+            top: 13px;
+            left: 12px;
+            display: grid;
+            width: 68px;
+            height: 84px;
+            grid-template-columns: repeat(2, 1fr);
+            grid-template-rows: repeat(2, 1fr);
+            gap: 5px;
+            padding: 7px;
+            border: 1px solid rgba(255,255,255,.24);
+            border-radius: 21px;
+            background: linear-gradient(145deg, #505b67, #252e39);
+            box-shadow: 0 3px 7px rgba(13,20,28,.32), inset 0 1px 1px rgba(255,255,255,.2);
+        }
+        .phone-lens {
+            width: 25px;
+            height: 25px;
+            border: 2px solid #9faab5;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 33%, #6b879b 0 8%, #14212d 24%, #04080d 70%);
+            box-shadow: inset 0 0 0 2px #1d2731, 0 1px 2px rgba(0,0,0,.45);
+        }
+        .phone-flash {
+            width: 8px;
+            height: 8px;
+            align-self: center;
+            justify-self: center;
+            border-radius: 50%;
+            background: #e5dfc9;
+            box-shadow: 0 0 5px rgba(255,244,206,.45);
+        }
+        .phone-brand {
+            position: absolute;
+            top: 49%;
+            left: 50%;
+            display: grid;
+            width: 32px;
+            height: 32px;
+            place-items: center;
+            border: 1px solid rgba(255,255,255,.35);
+            border-radius: 50%;
+            color: rgba(248,250,252,.86);
+            font-size: .75rem;
+            font-weight: 600;
+            letter-spacing: .04em;
+            transform: translate(-50%, -50%);
+        }
+        .phone-back-label {
+            position: absolute;
+            right: 0;
+            bottom: 17px;
+            left: 0;
+            color: rgba(25,34,44,.68);
+            font-size: .43rem;
+            font-weight: 700;
+            letter-spacing: .16em;
+            text-align: center;
+        }
+        .phone-side {
+            position: absolute;
+            border: 1px solid #aeb6bf;
+            background: linear-gradient(90deg, #555f69, #d5d9de 48%, #727b86);
+            backface-visibility: hidden;
+        }
+        .phone-side-left, .phone-side-right {
+            top: 8px;
+            left: 50%;
+            width: 16px;
+            height: 274px;
+            margin-left: -8px;
+            border-radius: 6px;
+        }
+        .phone-side-left { transform: rotateY(-90deg) translateZ(78px); }
+        .phone-side-right { transform: rotateY(90deg) translateZ(78px); }
+        .phone-side-top, .phone-side-bottom {
+            top: 50%;
+            left: 8px;
+            width: 138px;
+            height: 16px;
+            margin-top: -8px;
+            border-radius: 6px;
+            background: linear-gradient(180deg, #626b75, #cdd2d8 50%, #717a85);
+        }
+        .phone-side-top { transform: rotateX(90deg) translateZ(146px); }
+        .phone-side-bottom { transform: rotateX(-90deg) translateZ(146px); }
+        .phone-side-right::after {
+            position: absolute;
+            top: 72px;
+            right: 4px;
+            width: 3px;
+            height: 43px;
+            border-radius: 3px;
+            background: #363e47;
+            box-shadow: 0 49px 0 #363e47;
+            content: "";
         }
         .phone-notch {
             position: absolute;
@@ -483,24 +589,15 @@ def apply_modern_theme() -> None:
         .phone-app-camera { background: linear-gradient(145deg, #d6dae0, #797f8b); }
         .phone-app-maps { background: linear-gradient(145deg, #71b5e5, #5276ba); }
         .phone-app-mail { background: linear-gradient(145deg, #78b9ee, #417cc5); }
-        .phone-side-button {
-            position: absolute;
-            top: 70px;
-            right: -5px;
-            width: 3px;
-            height: 37px;
-            border-radius: 0 4px 4px 0;
-            background: #e0e3e7;
-            box-shadow: 0 43px 0 #c6cbd1;
-            transform: translateZ(-5px);
-        }
-        @keyframes phone-float {
-            0%, 100% { translate: 0 0; }
-            50% { translate: 0 -6px; }
+        @keyframes phone-rotation {
+            from { transform: rotateX(5deg) rotateY(0deg) rotateZ(-5deg); }
+            to { transform: rotateX(5deg) rotateY(360deg) rotateZ(-5deg); }
         }
         @media (prefers-reduced-motion: reduce) {
-            .phone-model { animation: none; }
-            .hero-model-wrap:hover .phone-model { transform: none; }
+            .phone-model {
+                animation: none;
+                transform: rotateX(5deg) rotateY(-18deg) rotateZ(-5deg);
+            }
         }
         @media (max-width: 700px) {
             .block-container {
@@ -532,7 +629,10 @@ def apply_modern_theme() -> None:
                 min-height: 280px;
             }
             .phone-model {
-                transform: rotateY(-15deg) rotateX(4deg) rotateZ(-4deg) scale(.9);
+                transform: scale(.9);
+            }
+            .hero-model-wrap:hover .phone-model {
+                transform: scale(.9);
             }
         }
         </style>
@@ -633,13 +733,26 @@ def main() -> None:
         """
         <div class="hero">
             <div class="hero-copy">
-                <span class="hero-kicker">MOBILE CARE&nbsp; / &nbsp;STUDY PLATFORM</span>
+                <span class="hero-kicker">DEVICE CARE&nbsp; · &nbsp;TROUBLESHOOTING&nbsp; · &nbsp;LEARNING</span>
                 <h1>Mobile Phone<br>Technology</h1>
-                <p>Practical maintenance, structured troubleshooting, and AI-powered study support.</p>
+                <p>Expert maintenance guidance, structured troubleshooting, and an AI-powered learning companion.</p>
             </div>
-            <div class="hero-model-wrap" role="img" aria-label="Animated 3D illustration of a smartphone">
+            <div class="hero-model-wrap" role="img" aria-label="Continuously rotating 360-degree 3D smartphone model">
                 <div class="phone-model">
-                    <div class="phone-side-button"></div>
+                    <div class="phone-side phone-side-left"></div>
+                    <div class="phone-side phone-side-right"></div>
+                    <div class="phone-side phone-side-top"></div>
+                    <div class="phone-side phone-side-bottom"></div>
+                    <div class="phone-back">
+                        <div class="phone-camera-island">
+                            <span class="phone-lens"></span>
+                            <span class="phone-lens"></span>
+                            <span class="phone-lens"></span>
+                            <span class="phone-flash"></span>
+                        </div>
+                        <div class="phone-brand">M</div>
+                        <div class="phone-back-label">MOBILE TECHNOLOGY</div>
+                    </div>
                     <div class="phone-screen">
                         <div class="phone-notch"></div>
                         <div class="phone-time">9:41</div>
