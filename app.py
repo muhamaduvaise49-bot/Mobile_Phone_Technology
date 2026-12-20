@@ -1,797 +1,876 @@
-import os
-from typing import Any
-
 import streamlit as st
-from dotenv import load_dotenv
-from groq import (
-    APIConnectionError,
-    APIError,
-    AuthenticationError,
-    Groq,
-    NotFoundError,
-    RateLimitError,
-)
-
-load_dotenv()
-
-APP_TITLE = "Mobile Phone Technology | Maintenance & Study Buddy"
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
-MODEL_FALLBACKS = (
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
-    "openai/gpt-oss-20b",
-    "openai/gpt-oss-120b",
-)
-SYSTEM_INSTRUCTIONS = """You are a careful mobile-phone maintenance and technology study assistant. Give practical, clearly ordered, device-aware explanations. Distinguish likely causes from confirmed facts and ask for missing details when necessary. Never advise opening or puncturing a battery, bypassing safety/security protections, or attempting hazardous repairs. If a battery is swollen, a device is unusually hot, smoking, or has liquid damage, prioritize stopping use, disconnecting power if safe, and contacting a qualified repair professional. Do not claim to have diagnosed hardware with certainty. For study questions, explain concepts at the learner's level and include a short example or self-check when useful."""
-
-MAINTENANCE_TIPS = [
-    {
-        "category": "Battery and charging",
-        "title": "Keep charging temperatures moderate",
-        "detail": "Charge the phone in a cool, dry, ventilated place. If it becomes unusually hot, unplug it if safe, stop demanding tasks, and let it cool naturally. Do not put it in a refrigerator or freezer. A swollen battery needs professional service; do not press or puncture it.",
-    },
-    {
-        "category": "Battery and charging",
-        "title": "Check the charging path safely",
-        "detail": "Try a known-good, compatible cable and power adapter, then inspect the outside of the port for visible lint or damage. Do not insert metal tools or liquids into the port. If the connector is loose, burnt, or wet, stop charging and seek repair.",
-    },
-    {
-        "category": "Screen and handling",
-        "title": "Protect the display from pressure and impact",
-        "detail": "Use a well-fitted case and screen protector, and avoid carrying the phone where keys or heavy objects can press against it. Clean the screen with a soft microfiber cloth; avoid spraying cleaner directly onto the phone.",
-    },
-    {
-        "category": "Storage and performance",
-        "title": "Maintain free storage",
-        "detail": "Review storage settings, remove downloads you no longer need, and back up photos before deleting local copies. Keep some storage available for updates and temporary files. Avoid unknown 'cleaner' apps that request excessive permissions.",
-    },
-    {
-        "category": "Software and security",
-        "title": "Install updates from trusted settings",
-        "detail": "Install operating-system and app updates through the phone's built-in settings or official app store. Back up important data first, use a trusted network, and keep enough battery or connect to a reliable charger during a major update.",
-    },
-    {
-        "category": "Software and security",
-        "title": "Review app permissions",
-        "detail": "Periodically check which apps can use your location, camera, microphone, contacts, and files. Revoke permissions an app does not need, and uninstall apps you no longer use.",
-    },
-    {
-        "category": "Connectivity",
-        "title": "Refresh connections methodically",
-        "detail": "For a temporary Wi-Fi or mobile-network issue, toggle the affected connection off and on, then restart the phone if needed. Check airplane mode, coverage, and any carrier outage before resetting network settings, which can remove saved networks.",
-    },
-    {
-        "category": "Backup and data",
-        "title": "Verify backups before repairs or resets",
-        "detail": "Use the phone maker's or a trusted provider's backup feature, then confirm that recent photos, contacts, and important files are present in the backup account. A factory reset erases local data and should only be a last resort after verification.",
-    },
-]
+import streamlit.components.v1 as components
 
 
-class MissingAPIKeyError(Exception):
-    """Raised when the Groq assistant is requested without configuration."""
+APP_TITLE = "Mobile Phone Technology"
+
+VIEWER_HTML = r"""
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Interactive 360-degree phone viewer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Figtree", sans-serif;
+      background: #0b1118;
+      color: #eef3f8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      width: 100%;
+      height: 100vh;
+      min-height: 580px;
+      margin: 0;
+      overflow: hidden;
+      background: #0b1118;
+      font-family: "Figtree", sans-serif;
+    }
+    button { font: inherit; }
+    #viewer {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 580px;
+      overflow: hidden;
+      isolation: isolate;
+      background:
+        radial-gradient(ellipse at 50% 49%, rgba(52, 72, 94, .36), transparent 43%),
+        linear-gradient(145deg, #121b26, #0b1118 68%);
+    }
+    #scene {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #scene.dragging { cursor: grabbing; }
+    .viewer-top {
+      position: absolute;
+      z-index: 2;
+      top: 20px;
+      right: 24px;
+      left: 24px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      pointer-events: none;
+    }
+    .viewer-heading { pointer-events: auto; }
+    .eyebrow {
+      margin-bottom: 5px;
+      color: #8fa2b8;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .02em;
+    }
+    .viewer-heading h2 {
+      margin: 0;
+      color: #f5f7fa;
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -.025em;
+    }
+    .viewer-heading p {
+      margin: 5px 0 0;
+      color: #9aa8b8;
+      font-size: 12px;
+    }
+    .finish-panel {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 11px;
+      border: 1px solid rgba(202, 216, 233, .12);
+      border-radius: 12px;
+      background: rgba(15, 23, 33, .72);
+      box-shadow: 0 8px 26px rgba(0,0,0,.18);
+      pointer-events: auto;
+      backdrop-filter: blur(14px);
+    }
+    .finish-label {
+      margin-right: 2px;
+      color: #9aa8b8;
+      font-size: 11px;
+    }
+    .finish {
+      display: grid;
+      width: 25px;
+      height: 25px;
+      place-items: center;
+      border: 1px solid rgba(255,255,255,.35);
+      border-radius: 50%;
+      padding: 0;
+      cursor: pointer;
+      box-shadow: inset 0 1px 2px rgba(255,255,255,.2), 0 1px 4px rgba(0,0,0,.35);
+      transition: transform .18s ease, outline-color .18s ease;
+    }
+    .finish:hover { transform: translateY(-2px); }
+    .finish[aria-pressed="true"] {
+      outline: 2px solid #d8e6f4;
+      outline-offset: 3px;
+    }
+    .finish[data-finish="graphite"] { background: linear-gradient(145deg, #69727e, #202833); }
+    .finish[data-finish="silver"] { background: linear-gradient(145deg, #f1f3f5, #9aa4af); }
+    .finish[data-finish="blue"] { background: linear-gradient(145deg, #4984c2, #172c4d); }
+    .finish[data-finish="sage"] { background: linear-gradient(145deg, #9aa995, #465b51); }
+    .finish-name {
+      min-width: 53px;
+      color: #d7e0e9;
+      font-size: 11px;
+    }
+    .viewer-bottom {
+      position: absolute;
+      z-index: 2;
+      right: 22px;
+      bottom: 17px;
+      left: 22px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: end;
+      gap: 12px;
+    }
+    .view-controls, .utility-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      border: 1px solid rgba(202, 216, 233, .12);
+      border-radius: 13px;
+      background: rgba(15, 23, 33, .78);
+      box-shadow: 0 8px 26px rgba(0,0,0,.2);
+      backdrop-filter: blur(14px);
+    }
+    .view-controls { justify-self: start; }
+    .utility-controls { justify-self: end; }
+    .control-button {
+      min-height: 34px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 0 11px;
+      background: transparent;
+      color: #aab8c7;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background .18s ease, color .18s ease, border-color .18s ease;
+    }
+    .control-button:hover {
+      border-color: rgba(202,216,233,.13);
+      background: rgba(255,255,255,.07);
+      color: #f4f7fa;
+    }
+    .control-button.active {
+      background: #dce8f4;
+      color: #152131;
+      font-weight: 600;
+    }
+    .control-button.icon {
+      width: 34px;
+      min-width: 34px;
+      padding: 0;
+      font-size: 17px;
+    }
+    .control-button.auto-on {
+      border-color: rgba(122, 178, 153, .24);
+      color: #a6d8bc;
+    }
+    .rotation-readout {
+      justify-self: center;
+      padding: 8px 12px;
+      border: 1px solid rgba(202,216,233,.12);
+      border-radius: 10px;
+      background: rgba(15,23,33,.72);
+      color: #bdc9d6;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      backdrop-filter: blur(14px);
+    }
+    .interaction-hint {
+      position: absolute;
+      z-index: 1;
+      bottom: 76px;
+      left: 50%;
+      color: rgba(181,195,210,.62);
+      font-size: 11px;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .viewer-error {
+      position: absolute;
+      z-index: 3;
+      top: 50%;
+      left: 50%;
+      width: min(390px, calc(100% - 36px));
+      border: 1px solid rgba(202,216,233,.16);
+      border-radius: 14px;
+      padding: 18px 20px;
+      background: rgba(15,23,33,.94);
+      color: #d7e0e9;
+      font-size: 13px;
+      line-height: 1.6;
+      text-align: center;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 16px 40px rgba(0,0,0,.32);
+    }
+    .viewer-error strong {
+      display: block;
+      margin-bottom: 5px;
+      color: #f4f7fa;
+      font-size: 15px;
+    }
+    .unavailable .finish-panel,
+    .unavailable .viewer-bottom,
+    .unavailable .interaction-hint {
+      visibility: hidden;
+    }
+    [hidden] { display: none !important; }
+    @media (max-width: 700px) {
+      body, #viewer { min-height: 580px; }
+      .viewer-top { top: 15px; right: 14px; left: 14px; }
+      .viewer-heading h2 { font-size: 16px; }
+      .viewer-heading p { max-width: 180px; line-height: 1.4; }
+      .finish-panel { gap: 7px; padding: 8px; }
+      .finish-label, .finish-name { display: none; }
+      .finish { width: 23px; height: 23px; }
+      .viewer-bottom {
+        right: 10px;
+        bottom: 12px;
+        left: 10px;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+      }
+      .view-controls { grid-column: 1 / -1; justify-self: center; }
+      .utility-controls { grid-column: 2; grid-row: 2; }
+      .rotation-readout { grid-column: 1; grid-row: 2; justify-self: start; }
+      .control-button { min-height: 32px; padding: 0 9px; font-size: 11px; }
+      .control-button.icon { width: 32px; min-width: 32px; }
+      .interaction-hint { bottom: 112px; font-size: 10px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; }
+      .finish, .control-button { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main id="viewer" aria-label="Interactive 360-degree phone viewer">
+    <canvas id="scene" aria-label="Three-dimensional smartphone product model"></canvas>
+    <header class="viewer-top">
+      <div class="viewer-heading">
+        <div class="eyebrow">Interactive product view</div>
+        <h2>Explore the device</h2>
+        <p id="viewerSubtitle">Drag to inspect the design from every angle.</p>
+      </div>
+      <div class="finish-panel" aria-label="Choose a device finish">
+        <span class="finish-label">Finish</span>
+        <button class="finish" data-finish="graphite" aria-label="Graphite finish" aria-pressed="true"></button>
+        <button class="finish" data-finish="silver" aria-label="Silver finish" aria-pressed="false"></button>
+        <button class="finish" data-finish="blue" aria-label="Deep blue finish" aria-pressed="false"></button>
+        <button class="finish" data-finish="sage" aria-label="Sage finish" aria-pressed="false"></button>
+        <span class="finish-name" id="finishName">Graphite</span>
+      </div>
+    </header>
+    <div class="viewer-error" id="viewerError" role="status" hidden>
+      <strong>3D viewer unavailable</strong>
+      Allow access to cdnjs.cloudflare.com and reload the page to load the interactive model.
+    </div>
+    <div class="interaction-hint">Drag to rotate · Scroll to zoom · Select a view below</div>
+    <footer class="viewer-bottom">
+      <nav class="view-controls" aria-label="Preset phone views">
+        <button class="control-button view-button active" data-view="front">Front</button>
+        <button class="control-button view-button" data-view="right">Right</button>
+        <button class="control-button view-button" data-view="back">Back</button>
+        <button class="control-button view-button" data-view="left">Left</button>
+        <button class="control-button view-button" data-view="top">Top</button>
+      </nav>
+      <output class="rotation-readout" id="rotationReadout">Rotation 000°</output>
+      <div class="utility-controls" aria-label="Viewer controls">
+        <button class="control-button icon" id="zoomOut" aria-label="Zoom out">−</button>
+        <button class="control-button icon" id="zoomIn" aria-label="Zoom in">+</button>
+        <button class="control-button auto-on" id="autoToggle" aria-pressed="true">Auto-rotate on</button>
+      </div>
+    </footer>
+  </main>
+  <script
+    src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+    onerror="document.getElementById('viewerError').hidden = false; document.getElementById('viewer').classList.add('unavailable'); document.getElementById('viewerSubtitle').textContent = 'Check your connection to load the interactive product model.';">
+  </script>
+  <script>
+    (() => {
+      const viewer = document.getElementById("viewer");
+      const viewerError = document.getElementById("viewerError");
+      function showViewerError(message) {
+        viewerError.hidden = false;
+        viewer.classList.add("unavailable");
+        document.getElementById("viewerSubtitle").textContent = message;
+      }
+      if (!window.THREE) {
+        showViewerError("Check your connection to load the interactive product model.");
+        return;
+      }
+      const canvas = document.getElementById("scene");
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color("#0b1118");
+      scene.fog = new THREE.Fog("#0b1118", 10, 22);
+
+      const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
+      camera.position.set(0, 0.1, 6.7);
+      camera.lookAt(0, 0, 0);
+
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+      } catch (error) {
+        showViewerError("This browser could not start WebGL. Try a browser with hardware acceleration enabled.");
+        return;
+      }
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      scene.add(new THREE.HemisphereLight(0xc8dcf4, 0x202936, 1.55));
+      scene.add(new THREE.AmbientLight(0x879bb2, 0.45));
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 3.2);
+      keyLight.position.set(-3.8, 6, 5);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.left = -4;
+      keyLight.shadow.camera.right = 4;
+      keyLight.shadow.camera.top = 5;
+      keyLight.shadow.camera.bottom = -4;
+      keyLight.shadow.bias = -0.0004;
+      keyLight.shadow.radius = 5;
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0x8ebdf0, 2.2);
+      rimLight.position.set(4, 2, -4);
+      scene.add(rimLight);
+
+      const fillLight = new THREE.DirectionalLight(0xffe6ca, 0.8);
+      fillLight.position.set(2, -1, 4);
+      scene.add(fillLight);
+
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(200, 200),
+        new THREE.MeshStandardMaterial({ color: 0x101720, roughness: 0.88, metalness: 0.06 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -1.67;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      function makeGroundShadow() {
+        const shadowCanvas = document.createElement("canvas");
+        shadowCanvas.width = 256;
+        shadowCanvas.height = 128;
+        const context = shadowCanvas.getContext("2d");
+        const gradient = context.createRadialGradient(128, 64, 5, 128, 64, 64);
+        gradient.addColorStop(0, "rgba(0,0,0,0.42)");
+        gradient.addColorStop(0.45, "rgba(0,0,0,0.19)");
+        gradient.addColorStop(1, "rgba(0,0,0,0)");
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, 256, 128);
+        const texture = new THREE.CanvasTexture(shadowCanvas);
+        const shadow = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.7, 1.25),
+          new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false })
+        );
+        shadow.rotation.x = -Math.PI / 2;
+        shadow.position.set(0, -1.65, 0);
+        scene.add(shadow);
+      }
+      makeGroundShadow();
+
+      function roundedShape(width, height, radius) {
+        const x = -width / 2;
+        const y = -height / 2;
+        const shape = new THREE.Shape();
+        shape.moveTo(x + radius, y);
+        shape.lineTo(x + width - radius, y);
+        shape.quadraticCurveTo(x + width, y, x + width, y + radius);
+        shape.lineTo(x + width, y + height - radius);
+        shape.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+        shape.lineTo(x + radius, y + height);
+        shape.quadraticCurveTo(x, y + height, x, y + height - radius);
+        shape.lineTo(x, y + radius);
+        shape.quadraticCurveTo(x, y, x + radius, y);
+        return shape;
+      }
+
+      function shapeMesh(width, height, radius, material, z) {
+        const mesh = new THREE.Mesh(
+          new THREE.ShapeGeometry(roundedShape(width, height, radius), 8),
+          material
+        );
+        mesh.position.z = z;
+        return mesh;
+      }
+
+      function drawScreenTexture() {
+        const screenCanvas = document.createElement("canvas");
+        screenCanvas.width = 512;
+        screenCanvas.height = 1120;
+        const ctx = screenCanvas.getContext("2d");
+        const background = ctx.createLinearGradient(0, 0, 512, 1120);
+        background.addColorStop(0, "#1c4865");
+        background.addColorStop(0.47, "#17243e");
+        background.addColorStop(1, "#101727");
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, 512, 1120);
+
+        const glow = ctx.createRadialGradient(365, 530, 15, 270, 570, 430);
+        glow.addColorStop(0, "rgba(80, 175, 198, .78)");
+        glow.addColorStop(0.42, "rgba(91, 120, 194, .34)");
+        glow.addColorStop(1, "rgba(17, 26, 47, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 160, 512, 700);
+        ctx.strokeStyle = "rgba(211, 239, 247, .18)";
+        ctx.lineWidth = 2;
+        [126, 158, 194].forEach((radius, index) => {
+          ctx.beginPath();
+          ctx.arc(285, 570, radius, -0.8 + index * 0.12, Math.PI * 1.55);
+          ctx.stroke();
+        });
+
+        ctx.fillStyle = "rgba(255,255,255,.94)";
+        ctx.font = "500 86px Figtree, sans-serif";
+        ctx.fillText("9:41", 48, 180);
+        ctx.fillStyle = "rgba(235,243,250,.72)";
+        ctx.font = "500 22px Figtree, sans-serif";
+        ctx.fillText("Monday, 20 December", 52, 218);
+        ctx.fillStyle = "rgba(255,255,255,.86)";
+        ctx.font = "500 25px Figtree, sans-serif";
+        ctx.fillText("A clearer view of what matters.", 42, 812);
+
+        const appColors = ["#4fa982", "#8695a3", "#5a8fd0", "#568bc5"];
+        const appSymbols = ["☎", "◉", "◇", "✉"];
+        const appWidth = 72;
+        const gap = 25;
+        const total = appWidth * 4 + gap * 3;
+        const startX = (512 - total) / 2;
+        appColors.forEach((color, index) => {
+          const x = startX + index * (appWidth + gap);
+          ctx.fillStyle = "rgba(235,243,250,.15)";
+          ctx.beginPath();
+          ctx.roundRect(x, 980, appWidth, appWidth, 20);
+          ctx.fill();
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.roundRect(x + 5, 985, appWidth - 10, appWidth - 10, 17);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "500 31px Figtree, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(appSymbols[index], x + appWidth / 2, 1016);
+        });
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+
+        const texture = new THREE.CanvasTexture(screenCanvas);
+        texture.encoding = THREE.sRGBEncoding;
+        texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        return texture;
+      }
+
+      const phone = new THREE.Group();
+      phone.position.y = 0.04;
+      scene.add(phone);
+
+      const finishOptions = {
+        graphite: { name: "Graphite", frame: "#505b68", back: "#303a47" },
+        silver: { name: "Silver", frame: "#bcc4cb", back: "#aeb8c2" },
+        blue: { name: "Deep blue", frame: "#294d78", back: "#183454" },
+        sage: { name: "Sage", frame: "#70877b", back: "#536c61" }
+      };
+      const metalMaterial = new THREE.MeshStandardMaterial({
+        color: finishOptions.graphite.frame,
+        metalness: 0.88,
+        roughness: 0.23
+      });
+      const frameGeometry = new THREE.ExtrudeGeometry(roundedShape(1.58, 3.24, 0.24), {
+        depth: 0.17,
+        bevelEnabled: true,
+        bevelSegments: 5,
+        steps: 1,
+        bevelSize: 0.025,
+        bevelThickness: 0.025,
+        curveSegments: 12
+      });
+      frameGeometry.translate(0, 0, -0.085);
+      const frame = new THREE.Mesh(frameGeometry, metalMaterial);
+      frame.castShadow = true;
+      frame.receiveShadow = true;
+      phone.add(frame);
+
+      const screenTexture = drawScreenTexture();
+      const screen = shapeMesh(
+        1.42,
+        3.08,
+        0.18,
+        new THREE.MeshPhysicalMaterial({
+          map: screenTexture,
+          roughness: 0.2,
+          metalness: 0.04,
+          clearcoat: 0.88,
+          clearcoatRoughness: 0.14
+        }),
+        0.107
+      );
+      screen.castShadow = false;
+      phone.add(screen);
+
+      const screenBezel = shapeMesh(
+        1.45,
+        3.11,
+        0.2,
+        new THREE.MeshStandardMaterial({ color: 0x080c12, roughness: 0.24, metalness: 0.12 }),
+        0.096
+      );
+      phone.add(screenBezel);
+
+      const notch = shapeMesh(
+        0.34,
+        0.075,
+        0.038,
+        new THREE.MeshStandardMaterial({ color: 0x05080d, roughness: 0.24, metalness: 0.1 }),
+        0.116
+      );
+      notch.position.y = 1.49;
+      phone.add(notch);
+      const frontCamera = new THREE.Mesh(
+        new THREE.CircleGeometry(0.018, 24),
+        new THREE.MeshBasicMaterial({ color: 0x54718c })
+      );
+      frontCamera.position.set(0.095, 1.49, 0.118);
+      phone.add(frontCamera);
+
+      const backDetails = new THREE.Group();
+      backDetails.rotation.y = Math.PI;
+      phone.add(backDetails);
+      const backMaterial = new THREE.MeshPhysicalMaterial({
+        color: finishOptions.graphite.back,
+        metalness: 0.24,
+        roughness: 0.28,
+        clearcoat: 0.82,
+        clearcoatRoughness: 0.18,
+        side: THREE.DoubleSide
+      });
+      const backPanel = shapeMesh(1.43, 3.08, 0.19, backMaterial, 0.097);
+      backPanel.castShadow = true;
+      backDetails.add(backPanel);
+
+      const cameraPlate = shapeMesh(
+        0.9,
+        0.94,
+        0.17,
+        new THREE.MeshStandardMaterial({
+          color: 0x202832,
+          metalness: 0.58,
+          roughness: 0.28,
+          side: THREE.DoubleSide
+        }),
+        0.111
+      );
+      cameraPlate.position.set(-0.2, 1.02, 0);
+      backDetails.add(cameraPlate);
+
+      const lensMaterials = [
+        new THREE.MeshStandardMaterial({ color: 0x111925, metalness: 0.55, roughness: 0.2, side: THREE.DoubleSide }),
+        new THREE.MeshStandardMaterial({ color: 0x1d3145, metalness: 0.65, roughness: 0.16, side: THREE.DoubleSide }),
+        new THREE.MeshStandardMaterial({ color: 0x0b121c, metalness: 0.5, roughness: 0.18, side: THREE.DoubleSide })
+      ];
+      const lensPositions = [[-0.42, 1.27], [-0.01, 1.27], [-0.42, 0.87]];
+      lensPositions.forEach((position, index) => {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.145, 0.024, 10, 32),
+          new THREE.MeshStandardMaterial({ color: 0xadb7c2, metalness: 0.88, roughness: 0.22 })
+        );
+        ring.position.set(position[0], position[1], 0.139);
+        backDetails.add(ring);
+
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.119, 32), lensMaterials[index]);
+        lens.position.set(position[0], position[1], 0.14);
+        backDetails.add(lens);
+
+        const reflection = new THREE.Mesh(
+          new THREE.CircleGeometry(0.036, 20),
+          new THREE.MeshBasicMaterial({ color: 0x7393ad, transparent: true, opacity: 0.7 })
+        );
+        reflection.position.set(position[0] - 0.035, position[1] + 0.04, 0.142);
+        backDetails.add(reflection);
+      });
+
+      const flash = new THREE.Mesh(
+        new THREE.CircleGeometry(0.043, 24),
+        new THREE.MeshBasicMaterial({ color: 0xf3e7c9 })
+      );
+      flash.position.set(0.01, 0.87, 0.14);
+      backDetails.add(flash);
+      const logo = new THREE.Mesh(
+        new THREE.CircleGeometry(0.13, 40),
+        new THREE.MeshStandardMaterial({ color: 0xc3cbd2, metalness: 0.8, roughness: 0.3 })
+      );
+      logo.position.set(0.12, 0, 0.108);
+      backDetails.add(logo);
+
+      const buttonMaterial = new THREE.MeshStandardMaterial({
+        color: finishOptions.graphite.frame,
+        metalness: 0.9,
+        roughness: 0.2
+      });
+      function addSideButton(x, y, height, material = buttonMaterial) {
+        const button = new THREE.Mesh(new THREE.BoxGeometry(0.055, height, 0.09), material);
+        button.position.set(x, y, 0);
+        button.castShadow = true;
+        phone.add(button);
+      }
+      addSideButton(-0.806, 0.92, 0.34);
+      addSideButton(-0.806, 0.49, 0.23);
+      addSideButton(0.806, 0.73, 0.5);
+
+      const orientation = { yaw: 0, pitch: 0, targetYaw: 0, targetPitch: 0, animating: false };
+      let autoRotate = !reducedMotion;
+      let zoom = 6.7;
+      let pointerDown = false;
+      let previousPointer = { x: 0, y: 0 };
+      let lastTime = performance.now();
+
+      function setAutoRotate(enabled) {
+        autoRotate = enabled;
+        const button = document.getElementById("autoToggle");
+        button.setAttribute("aria-pressed", String(autoRotate));
+        button.classList.toggle("auto-on", autoRotate);
+        button.textContent = autoRotate ? "Auto-rotate on" : "Auto-rotate off";
+      }
+      setAutoRotate(autoRotate);
+
+      function updateReadout() {
+        let degrees = Math.round(((orientation.yaw * 180 / Math.PI) % 360 + 360) % 360);
+        document.getElementById("rotationReadout").textContent =
+          `Rotation ${String(degrees).padStart(3, "0")}°`;
+      }
+
+      function animateTo(yaw, pitch) {
+        setAutoRotate(false);
+        const delta = Math.atan2(
+          Math.sin(yaw - orientation.yaw),
+          Math.cos(yaw - orientation.yaw)
+        );
+        orientation.targetYaw = orientation.yaw + delta;
+        orientation.targetPitch = Math.max(-1.25, Math.min(1.25, pitch));
+        orientation.animating = true;
+      }
+
+      document.querySelectorAll(".view-button").forEach((button) => {
+        button.addEventListener("click", () => {
+          const views = {
+            front: [0, 0],
+            right: [Math.PI / 2, 0],
+            back: [Math.PI, 0],
+            left: [-Math.PI / 2, 0],
+            top: [orientation.yaw, 1.2]
+          };
+          document.querySelectorAll(".view-button").forEach((item) => item.classList.remove("active"));
+          button.classList.add("active");
+          animateTo(...views[button.dataset.view]);
+        });
+      });
+
+      document.querySelectorAll(".finish").forEach((button) => {
+        button.addEventListener("click", () => {
+          const option = finishOptions[button.dataset.finish];
+          metalMaterial.color.set(option.frame);
+          buttonMaterial.color.set(option.frame);
+          backMaterial.color.set(option.back);
+          document.getElementById("finishName").textContent = option.name;
+          document.querySelectorAll(".finish").forEach((item) => {
+            item.setAttribute("aria-pressed", String(item === button));
+          });
+        });
+      });
+
+      document.getElementById("autoToggle").addEventListener("click", () => {
+        setAutoRotate(!autoRotate);
+      });
+      document.getElementById("zoomIn").addEventListener("click", () => {
+        zoom = Math.max(4.5, zoom - 0.45);
+      });
+      document.getElementById("zoomOut").addEventListener("click", () => {
+        zoom = Math.min(9, zoom + 0.45);
+      });
+
+      canvas.addEventListener("pointerdown", (event) => {
+        pointerDown = true;
+        previousPointer = { x: event.clientX, y: event.clientY };
+        orientation.animating = false;
+        setAutoRotate(false);
+        canvas.classList.add("dragging");
+        canvas.setPointerCapture(event.pointerId);
+      });
+      canvas.addEventListener("pointermove", (event) => {
+        if (!pointerDown) return;
+        const deltaX = event.clientX - previousPointer.x;
+        const deltaY = event.clientY - previousPointer.y;
+        previousPointer = { x: event.clientX, y: event.clientY };
+        orientation.yaw += deltaX * 0.009;
+        orientation.pitch = Math.max(-1.25, Math.min(1.25, orientation.pitch + deltaY * 0.008));
+        orientation.targetYaw = orientation.yaw;
+        orientation.targetPitch = orientation.pitch;
+        updateReadout();
+      });
+      function endDrag() {
+        pointerDown = false;
+        canvas.classList.remove("dragging");
+      }
+      canvas.addEventListener("pointerup", endDrag);
+      canvas.addEventListener("pointercancel", endDrag);
+      canvas.addEventListener("wheel", (event) => {
+        event.preventDefault();
+        zoom = Math.max(4.5, Math.min(9, zoom + Math.sign(event.deltaY) * 0.35));
+      }, { passive: false });
+
+      function resize() {
+        const width = canvas.clientWidth;
+        const height = canvas.clientHeight;
+        if (!width || !height) return;
+        renderer.setSize(width, height, false);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      function render(now) {
+        const delta = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        if (orientation.animating) {
+          const ease = 1 - Math.exp(-5.5 * delta);
+          orientation.yaw += (orientation.targetYaw - orientation.yaw) * ease;
+          orientation.pitch += (orientation.targetPitch - orientation.pitch) * ease;
+          if (Math.abs(orientation.targetYaw - orientation.yaw) < 0.001 &&
+              Math.abs(orientation.targetPitch - orientation.pitch) < 0.001) {
+            orientation.yaw = orientation.targetYaw;
+            orientation.pitch = orientation.targetPitch;
+            orientation.animating = false;
+          }
+        } else if (autoRotate && !pointerDown) {
+          orientation.yaw += delta * 0.22;
+        }
+        phone.rotation.set(orientation.pitch, orientation.yaw, -0.045);
+        camera.position.z += (zoom - camera.position.z) * Math.min(1, delta * 7);
+        camera.lookAt(0, 0, 0);
+        updateReadout();
+        renderer.render(scene, camera);
+        requestAnimationFrame(render);
+      }
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
+"""
 
 
-def groq_client() -> Groq:
-    api_key = os.getenv("GROQ_API_KEY", "").strip()
-    if not api_key or api_key == "your_groq_api_key":
-        raise MissingAPIKeyError(
-            "AI features need GROQ_API_KEY. Add it as an environment variable in Render (or locally in an untracked .env file), then restart the app."
-        )
-    return Groq(api_key=api_key)
-
-
-def get_ai_response(messages: list[dict[str, str]], *, temperature: float = 0.4) -> str:
-    model = os.getenv("GROQ_MODEL", "").strip() or DEFAULT_MODEL
-    client = groq_client()
-
-    def request(target_model: str) -> Any:
-        return client.chat.completions.create(
-            model=target_model,
-            messages=[{"role": "system", "content": SYSTEM_INSTRUCTIONS}, *messages],
-            temperature=temperature,
-            max_tokens=1200,
-        )
-
-    try:
-        response = request(model)
-    except NotFoundError:
-        candidates = list(MODEL_FALLBACKS)
-        try:
-            candidates.extend(
-                listed.id
-                for listed in client.models.list().data
-                if getattr(listed, "id", None)
-            )
-        except Exception:
-            candidates = list(MODEL_FALLBACKS)
-
-        tried = {model}
-        for candidate in candidates:
-            if candidate in tried:
-                continue
-            tried.add(candidate)
-            try:
-                response = request(candidate)
-                break
-            except (NotFoundError,):
-                continue
-            except APIConnectionError:
-                raise RuntimeError(
-                    "Could not connect to Groq. Check the service/network and try again."
-                )
-            except AuthenticationError:
-                raise RuntimeError(
-                    "Groq rejected the configured API credentials. Verify GROQ_API_KEY in Render's environment settings."
-                )
-            except RateLimitError:
-                raise RuntimeError(
-                    "Groq rate limit or quota reached. Wait and try again, or check the Groq account limits."
-                )
-            except APIError as exc:
-                status = getattr(exc, "status_code", None)
-                if status in (400, 404):
-                    continue
-                if status is not None and status >= 500:
-                    raise RuntimeError(
-                        "Groq is temporarily unavailable. Please try again shortly."
-                    )
-                raise RuntimeError(
-                    "Groq could not complete the request. Verify GROQ_MODEL and try again."
-                )
-        else:
-            raise RuntimeError(
-                f"The configured Groq model `{model}` is unavailable. Set GROQ_MODEL to a model enabled for your account."
-            )
-    except MissingAPIKeyError:
-        raise
-    except APIConnectionError as exc:
-        raise RuntimeError("Could not connect to Groq. Check the service/network and try again.") from exc
-    except AuthenticationError:
-        raise RuntimeError(
-            "Groq rejected the configured API credentials. Verify GROQ_API_KEY in Render's environment settings."
-        )
-    except RateLimitError:
-        raise RuntimeError(
-            "Groq rate limit or quota reached. Wait and try again, or check the Groq account limits."
-        )
-    except APIError as exc:
-        status = getattr(exc, "status_code", None)
-        if status == 404:
-            raise RuntimeError(
-                f"The configured Groq model `{model}` is unavailable. Set GROQ_MODEL to a model enabled for your account."
-            ) from exc
-        if status is not None and status >= 500:
-            raise RuntimeError("Groq is temporarily unavailable. Please try again shortly.") from exc
-        raise RuntimeError(
-            "Groq could not complete the request. Verify GROQ_MODEL and try again."
-        ) from exc
-
-    if not response.choices or not response.choices[0].message.content:
-        raise RuntimeError("Groq returned an empty response. Please try again.")
-    return response.choices[0].message.content.strip()
-
-
-def show_ai_error(error: Exception) -> None:
-    st.error(str(error))
-
-
-def apply_modern_theme() -> None:
+def main() -> None:
+    st.set_page_config(page_title=APP_TITLE, page_icon="📱", layout="wide")
     st.markdown(
         """
         <style>
-        :root {
-            --accent: #5b7cfa;
-            --accent-dark: #405cf5;
-            --ink: #172033;
-            --muted: #68738a;
-            --surface: #ffffff;
-            --soft: #f4f7fb;
-        }
+        @import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap');
         .stApp {
-            background: linear-gradient(135deg, #f7f9fd 0%, #eef3ff 100%);
-            color: var(--ink);
+            background: #0b1118;
+            color: #edf2f7;
+            font-family: "Figtree", sans-serif;
         }
-        [data-testid="stSidebar"] {
-            background: #111827;
-            border-right: 1px solid rgba(255,255,255,.08);
-        }
-        [data-testid="stSidebar"] * {
-            color: #f8fafc;
-        }
-        [data-testid="stSidebar"] [data-testid="stAlert"] {
-            background: rgba(255,255,255,.07);
-            border: 1px solid rgba(255,255,255,.12);
-        }
-        [data-testid="stHeader"] {
-            background: transparent;
-        }
-        [data-testid="stToolbar"] {
-            background: transparent;
-        }
+        [data-testid="stHeader"] { background: transparent; }
         .block-container {
-            max-width: 1180px;
-            padding-top: 2rem;
-            padding-bottom: 3rem;
+            max-width: 1440px;
+            padding-top: 1.4rem;
+            padding-bottom: 2.5rem;
         }
-        h1, h2, h3 {
-            color: var(--ink);
-            letter-spacing: -.02em;
-        }
+        h1, h2, h3, p, label { font-family: "Figtree", sans-serif; }
+        h1 { color: #f5f7fa; letter-spacing: -.035em; }
         [data-testid="stTabs"] [role="tablist"] {
-            gap: .5rem;
-            background: rgba(255,255,255,.75);
-            border: 1px solid #e5eaf3;
-            border-radius: 14px;
-            padding: .35rem;
-            width: fit-content;
+            gap: 1.2rem;
+            border-bottom: 1px solid rgba(190,205,222,.14);
         }
         [data-testid="stTabs"] [role="tab"] {
-            border-radius: 10px;
-            color: var(--muted);
-            padding: .65rem 1rem;
+            color: #aeb9c6;
+            font-weight: 500;
         }
         [data-testid="stTabs"] [aria-selected="true"] {
-            background: var(--accent);
-            color: white;
+            color: #eaf1f8;
         }
-        [data-testid="stForm"], [data-testid="stVerticalBlockBorderWrapper"],
-        [data-testid="stExpander"] {
-            background: var(--surface);
-            border: 1px solid #e5eaf3;
-            border-radius: 16px;
-            box-shadow: 0 8px 28px rgba(35,48,82,.07);
-        }
-        [data-testid="stForm"] {
-            padding: 1.25rem;
-        }
-        [data-testid="stExpander"] {
-            margin-bottom: .65rem;
-        }
-        [data-testid="stExpander"] summary {
-            font-weight: 700;
-        }
-        .stTextInput input, .stTextArea textarea, [data-testid="stSelectbox"] > div {
-            border-radius: 10px !important;
-        }
-        .stButton button, .stFormSubmitButton button {
-            border: 0;
-            border-radius: 10px;
-            background: var(--accent);
-            color: white;
-            font-weight: 700;
-            box-shadow: 0 6px 16px rgba(91,124,250,.22);
-        }
-        .stButton button:hover, .stFormSubmitButton button:hover {
-            background: var(--accent-dark);
-            color: white;
-        }
-        [data-testid="stChatInput"] {
-            border-radius: 14px;
-            border: 1px solid #dbe3f0;
-            background: white;
-            box-shadow: 0 8px 28px rgba(35,48,82,.08);
-        }
-        [data-testid="stChatMessage"] {
-            border-radius: 14px;
-        }
-        .hero {
-            position: relative;
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) minmax(260px, .82fr);
-            align-items: center;
-            min-height: 390px;
-            overflow: hidden;
-            background:
-                radial-gradient(ellipse at 75% 52%, rgba(69,139,186,.2), transparent 35%),
-                radial-gradient(ellipse at 92% 10%, rgba(184,197,225,.09), transparent 38%),
-                linear-gradient(115deg, #10141d 0%, #182332 58%, #1b2c3b 100%);
-            border: 1px solid rgba(218,231,247,.16);
-            border-radius: 24px;
-            padding: 2.25rem 3rem;
-            margin-bottom: 1.35rem;
-            color: white;
-            box-shadow: 0 24px 60px rgba(16,26,43,.18);
-        }
-        .hero-copy {
-            position: relative;
-            z-index: 2;
-            max-width: 560px;
-        }
-        .hero-kicker {
-            display: inline-flex;
-            align-items: center;
-            gap: .45rem;
-            padding: .4rem .76rem;
-            border: 1px solid rgba(210,225,245,.22);
-            border-radius: 999px;
-            background: rgba(255,255,255,.055);
-            color: #c5d3e2;
-            font-size: .73rem;
-            font-weight: 700;
-            letter-spacing: .16em;
-        }
-        .hero h1 {
-            color: white;
-            margin: 1.15rem 0 .6rem;
-            font-size: clamp(2rem, 4vw, 3.2rem);
-            line-height: 1.08;
-            letter-spacing: -.045em;
-        }
-        .hero p {
-            max-width: 470px;
-            color: rgba(226,234,244,.76);
-            margin: .65rem 0 0;
-            font-size: 1rem;
-            line-height: 1.7;
-        }
-        .hero-model-wrap {
-            position: relative;
-            display: grid;
-            min-height: 330px;
-            place-items: center;
-            perspective: 1100px;
-        }
-        .hero-model-wrap::before {
-            position: absolute;
-            width: 280px;
-            height: 280px;
-            border: 1px solid rgba(199,216,240,.12);
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(125,170,212,.1), transparent 68%);
-            content: "";
-            box-shadow: 0 0 70px rgba(94,149,201,.09), inset 0 0 45px rgba(94,149,201,.08);
-        }
-        .hero-model-wrap::after {
-            position: absolute;
-            bottom: 20px;
-            width: 175px;
-            height: 20px;
-            border-radius: 50%;
-            background: rgba(0,0,0,.52);
-            content: "";
-            filter: blur(13px);
-            transform: rotate(-8deg);
-        }
-        .phone-model {
-            position: relative;
-            z-index: 1;
-            width: 156px;
-            height: 292px;
-            box-sizing: border-box;
-            border: 1px solid #d5d9df;
-            border-radius: 35px;
-            background:
-                linear-gradient(112deg, #626a73 0%, #e1e4e6 12%, #6f7780 23%, #b8bec5 50%, #555e68 78%, #d2d7dc 100%);
-            box-shadow:
-                7px 3px 0 -1px #555d67,
-                11px 6px 0 -2px #aab0b8,
-                24px 28px 42px rgba(0,0,0,.48),
-                inset 1px 0 2px rgba(255,255,255,.95);
-            transform-style: preserve-3d;
-            animation: phone-rotation 18s linear infinite;
-            will-change: transform;
-        }
-        .hero-model-wrap:hover .phone-model {
-            animation-play-state: paused;
-        }
-        .phone-screen, .phone-back {
-            position: absolute;
-            inset: 6px;
-            overflow: hidden;
-            border: 1px solid rgba(255,255,255,.32);
-            border-radius: 29px;
-            backface-visibility: hidden;
-            -webkit-backface-visibility: hidden;
-            transform-style: preserve-3d;
-        }
-        .phone-screen {
-            display: flex;
-            flex-direction: column;
-            align-items: stretch;
-            padding: 36px 12px 13px;
-            background:
-                radial-gradient(ellipse at 70% 42%, rgba(98,174,211,.55), transparent 26%),
-                radial-gradient(ellipse at 23% 64%, rgba(79,110,175,.72), transparent 40%),
-                linear-gradient(156deg, #16283a, #0d1724 76%);
-            box-shadow: inset 0 0 0 1px rgba(255,255,255,.09), inset 0 0 28px rgba(5,12,22,.55);
-            transform: translateZ(8px);
-        }
-        .phone-back {
-            background:
-                radial-gradient(ellipse at 20% 5%, rgba(255,255,255,.34), transparent 38%),
-                linear-gradient(132deg, #b9c0c8 0%, #737d89 22%, #aeb5bd 48%, #68727d 76%, #aab2bb 100%);
-            box-shadow: inset 0 0 0 1px rgba(255,255,255,.2);
-            transform: rotateY(180deg) translateZ(8px);
-        }
-        .phone-camera-island {
-            position: absolute;
-            top: 13px;
-            left: 12px;
-            display: grid;
-            width: 68px;
-            height: 84px;
-            grid-template-columns: repeat(2, 1fr);
-            grid-template-rows: repeat(2, 1fr);
-            gap: 5px;
-            padding: 7px;
-            border: 1px solid rgba(255,255,255,.24);
-            border-radius: 21px;
-            background: linear-gradient(145deg, #505b67, #252e39);
-            box-shadow: 0 3px 7px rgba(13,20,28,.32), inset 0 1px 1px rgba(255,255,255,.2);
-        }
-        .phone-lens {
-            width: 25px;
-            height: 25px;
-            border: 2px solid #9faab5;
-            border-radius: 50%;
-            background: radial-gradient(circle at 35% 33%, #6b879b 0 8%, #14212d 24%, #04080d 70%);
-            box-shadow: inset 0 0 0 2px #1d2731, 0 1px 2px rgba(0,0,0,.45);
-        }
-        .phone-flash {
-            width: 8px;
-            height: 8px;
-            align-self: center;
-            justify-self: center;
-            border-radius: 50%;
-            background: #e5dfc9;
-            box-shadow: 0 0 5px rgba(255,244,206,.45);
-        }
-        .phone-brand {
-            position: absolute;
-            top: 49%;
-            left: 50%;
-            display: grid;
-            width: 32px;
-            height: 32px;
-            place-items: center;
-            border: 1px solid rgba(255,255,255,.35);
-            border-radius: 50%;
-            color: rgba(248,250,252,.86);
-            font-size: .75rem;
-            font-weight: 600;
-            letter-spacing: .04em;
-            transform: translate(-50%, -50%);
-        }
-        .phone-back-label {
-            position: absolute;
-            right: 0;
-            bottom: 17px;
-            left: 0;
-            color: rgba(25,34,44,.68);
-            font-size: .43rem;
-            font-weight: 700;
-            letter-spacing: .16em;
-            text-align: center;
-        }
-        .phone-side {
-            position: absolute;
-            border: 1px solid #aeb6bf;
-            background: linear-gradient(90deg, #555f69, #d5d9de 48%, #727b86);
-            backface-visibility: hidden;
-        }
-        .phone-side-left, .phone-side-right {
-            top: 8px;
-            left: 50%;
-            width: 16px;
-            height: 274px;
-            margin-left: -8px;
-            border-radius: 6px;
-        }
-        .phone-side-left { transform: rotateY(-90deg) translateZ(78px); }
-        .phone-side-right { transform: rotateY(90deg) translateZ(78px); }
-        .phone-side-top, .phone-side-bottom {
-            top: 50%;
-            left: 8px;
-            width: 138px;
-            height: 16px;
-            margin-top: -8px;
-            border-radius: 6px;
-            background: linear-gradient(180deg, #626b75, #cdd2d8 50%, #717a85);
-        }
-        .phone-side-top { transform: rotateX(90deg) translateZ(146px); }
-        .phone-side-bottom { transform: rotateX(-90deg) translateZ(146px); }
-        .phone-side-right::after {
-            position: absolute;
-            top: 72px;
-            right: 4px;
-            width: 3px;
-            height: 43px;
-            border-radius: 3px;
-            background: #363e47;
-            box-shadow: 0 49px 0 #363e47;
-            content: "";
-        }
-        .phone-notch {
-            position: absolute;
-            z-index: 2;
-            top: 9px;
-            left: 50%;
-            width: 62px;
-            height: 17px;
-            border: 1px solid rgba(255,255,255,.07);
+        [data-testid="stTable"] {
+            border: 1px solid rgba(190,205,222,.14);
             border-radius: 12px;
-            background: #080b10;
-            transform: translateX(-50%);
-        }
-        .phone-notch::after {
-            position: absolute;
-            top: 5px;
-            right: 7px;
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background: radial-gradient(circle at 35% 35%, #52667b, #101722 70%);
-            content: "";
-        }
-        .phone-time {
-            align-self: flex-start;
-            color: white;
-            font-size: 1.7rem;
-            font-weight: 600;
-            line-height: 1;
-            letter-spacing: -.04em;
-            text-shadow: 0 2px 12px rgba(0,0,0,.25);
-        }
-        .phone-date {
-            align-self: flex-start;
-            margin-top: 7px;
-            color: rgba(236,243,250,.72);
-            font-size: .53rem;
-            letter-spacing: .03em;
-        }
-        .phone-wallpaper {
-            position: relative;
-            display: grid;
-            flex: 1;
-            place-items: center;
-        }
-        .phone-wallpaper::before, .phone-wallpaper::after {
-            position: absolute;
-            width: 113px;
-            height: 113px;
-            border: 1px solid rgba(218,239,250,.4);
-            border-radius: 50%;
-            background: linear-gradient(145deg, rgba(238,246,255,.28), rgba(71,128,172,.08) 42%, rgba(7,19,34,.64));
-            content: "";
-            box-shadow: inset -10px -8px 20px rgba(0,0,0,.22), 0 0 35px rgba(119,197,230,.16);
-        }
-        .phone-wallpaper::after {
-            width: 146px;
-            height: 146px;
-            border-color: rgba(204,231,246,.13);
-            background: transparent;
-            box-shadow: none;
-        }
-        .phone-apps {
-            display: flex;
-            width: 100%;
-            justify-content: space-around;
-            padding: 7px 5px;
-            border: 1px solid rgba(255,255,255,.14);
-            border-radius: 15px;
-            background: rgba(255,255,255,.1);
-            backdrop-filter: blur(8px);
-        }
-        .phone-app-icon {
-            display: grid;
-            width: 21px;
-            height: 21px;
-            place-items: center;
-            border: 1px solid rgba(255,255,255,.17);
-            border-radius: 7px;
-            color: white;
-            font-size: .62rem;
-            font-weight: 700;
-            box-shadow: inset 0 1px 2px rgba(255,255,255,.25);
-        }
-        .phone-app-phone { background: linear-gradient(145deg, #71caa4, #319a78); }
-        .phone-app-camera { background: linear-gradient(145deg, #d6dae0, #797f8b); }
-        .phone-app-maps { background: linear-gradient(145deg, #71b5e5, #5276ba); }
-        .phone-app-mail { background: linear-gradient(145deg, #78b9ee, #417cc5); }
-        @keyframes phone-rotation {
-            from { transform: rotateX(5deg) rotateY(0deg) rotateZ(-5deg); }
-            to { transform: rotateX(5deg) rotateY(360deg) rotateZ(-5deg); }
-        }
-        @media (prefers-reduced-motion: reduce) {
-            .phone-model {
-                animation: none;
-                transform: rotateX(5deg) rotateY(-18deg) rotateZ(-5deg);
-            }
-        }
-        @media (max-width: 700px) {
-            .block-container {
-                padding: 1rem .75rem 2rem;
-            }
-            [data-testid="stTabs"] [role="tablist"] {
-                width: 100%;
-            }
-            [data-testid="stTabs"] [role="tab"] {
-                flex: 1;
-                padding: .55rem .3rem;
-                font-size: .85rem;
-            }
-            .hero {
-                grid-template-columns: 1fr;
-                gap: .4rem;
-                padding: 1.6rem 1.25rem .2rem;
-                text-align: center;
-            }
-            .hero-copy {
-                margin: 0 auto;
-            }
-            .hero p {
-                margin-right: auto;
-                margin-left: auto;
-                font-size: .95rem;
-            }
-            .hero-model-wrap {
-                min-height: 280px;
-            }
-            .phone-model {
-                transform: scale(.9);
-            }
-            .hero-model-wrap:hover .phone-model {
-                transform: scale(.9);
-            }
+            overflow: hidden;
         }
         </style>
         """,
         unsafe_allow_html=True,
     )
+    st.title(APP_TITLE)
+    st.caption("An interactive product study of smartphone design, materials, display, and camera systems.")
 
+    components.html(VIEWER_HTML, height=660, scrolling=False)
 
-def render_troubleshooting() -> None:
-    st.subheader("Troubleshooting guide")
-    st.write("Describe the symptoms and recent changes to get a structured, safety-first troubleshooting plan.")
-    with st.form("troubleshooting_form"):
-        device = st.text_input("Phone make and model", placeholder="For example: phone model, if known")
-        operating_system = st.selectbox("Platform", ["Android", "iPhone (iOS)", "Other / not sure"])
-        issue = st.selectbox(
-            "Main issue",
-            ["Battery or charging", "Won't turn on", "Screen or touch", "Wi-Fi or mobile network", "Slow, freezing, or restarting", "Camera or audio", "Storage or apps", "Other"],
-        )
-        symptoms = st.text_area("What happens? Include any error message", max_chars=1500)
-        recent_changes = st.text_area("Anything that changed shortly before this started? (optional)", max_chars=800)
-        submitted = st.form_submit_button("Get troubleshooting steps", type="primary")
-
-    if submitted:
-        if not symptoms.strip():
-            st.warning("Describe at least one symptom so the assistant can give relevant steps.")
-        else:
-            prompt = (
-                "Create a safe troubleshooting plan. Start with low-risk checks, order steps from easiest to more involved, "
-                "explain what each result means, and state when to stop and get professional help. Do not recommend a factory reset "
-                "unless all safe alternatives and a verified backup are discussed.\n\n"
-                f"Device: {device.strip() or 'Not provided'}\nPlatform: {operating_system}\nIssue: {issue}\n"
-                f"Symptoms: {symptoms.strip()}\nRecent changes: {recent_changes.strip() or 'None provided'}"
-            )
-            try:
-                st.session_state.troubleshooting_result = get_ai_response([{"role": "user", "content": prompt}])
-                st.session_state.troubleshooting_error = ""
-            except (MissingAPIKeyError, RuntimeError) as exc:
-                st.session_state.troubleshooting_error = str(exc)
-                st.session_state.troubleshooting_result = ""
-
-    if st.session_state.get("troubleshooting_error"):
-        st.error(st.session_state.troubleshooting_error)
-    if st.session_state.get("troubleshooting_result"):
-        st.markdown("#### Suggested steps")
-        st.markdown(st.session_state.troubleshooting_result)
-    st.caption("For smoke, a swollen battery, unusual heat, liquid inside the device, or electrical damage, stop using it and contact a qualified repair professional.")
-
-
-def render_maintenance() -> None:
-    st.subheader("Maintenance library")
-    st.write("Browse practical care guidance by topic or search for a particular concern.")
-    categories = ["All topics", *dict.fromkeys(tip["category"] for tip in MAINTENANCE_TIPS)]
-    selected_category = st.selectbox("Filter by topic", categories)
-    search = st.text_input("Search maintenance tips", placeholder="Try: battery, backup, permissions")
-    query = search.casefold().strip()
-    matches = [
-        tip for tip in MAINTENANCE_TIPS
-        if (selected_category == "All topics" or tip["category"] == selected_category)
-        and (not query or query in tip["title"].casefold() or query in tip["detail"].casefold() or query in tip["category"].casefold())
-    ]
-    if not matches:
-        st.info("No tips match that search. Try a broader term or choose All topics.")
-    for tip in matches:
-        with st.expander(f"{tip['title']}  ·  {tip['category']}"):
-            st.write(tip["detail"])
-
-
-def render_study_buddy() -> None:
-    st.subheader("Technology Study Buddy")
-    st.write("Ask about phone hardware, operating systems, wireless technology, repair concepts, or study topics. Request an explanation, worked example, flashcards, or a quiz.")
-    if st.button("Clear study conversation", key="clear_study_chat"):
-        st.session_state.study_messages = []
-        st.rerun()
-
-    for message in st.session_state.study_messages:
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
-
-    prompt = st.chat_input("Ask a question or request a quiz")
-    if prompt:
-        st.session_state.study_messages.append({"role": "user", "content": prompt})
-        with st.chat_message("user"):
-            st.markdown(prompt)
-        with st.chat_message("assistant"):
-            with st.spinner("Preparing an explanation..."):
-                try:
-                    response = get_ai_response(st.session_state.study_messages[-12:])
-                    st.markdown(response)
-                    st.session_state.study_messages.append({"role": "assistant", "content": response})
-                except (MissingAPIKeyError, RuntimeError) as exc:
-                    show_ai_error(exc)
-
-
-def main() -> None:
-    st.set_page_config(page_title=APP_TITLE, page_icon="📱", layout="wide")
-    apply_modern_theme()
-    st.markdown(
-        """
-        <div class="hero">
-            <div class="hero-copy">
-                <span class="hero-kicker">DEVICE CARE&nbsp; · &nbsp;TROUBLESHOOTING&nbsp; · &nbsp;LEARNING</span>
-                <h1>Mobile Phone<br>Technology</h1>
-                <p>Expert maintenance guidance, structured troubleshooting, and an AI-powered learning companion.</p>
-            </div>
-            <div class="hero-model-wrap" role="img" aria-label="Continuously rotating 360-degree 3D smartphone model">
-                <div class="phone-model">
-                    <div class="phone-side phone-side-left"></div>
-                    <div class="phone-side phone-side-right"></div>
-                    <div class="phone-side phone-side-top"></div>
-                    <div class="phone-side phone-side-bottom"></div>
-                    <div class="phone-back">
-                        <div class="phone-camera-island">
-                            <span class="phone-lens"></span>
-                            <span class="phone-lens"></span>
-                            <span class="phone-lens"></span>
-                            <span class="phone-flash"></span>
-                        </div>
-                        <div class="phone-brand">M</div>
-                        <div class="phone-back-label">MOBILE TECHNOLOGY</div>
-                    </div>
-                    <div class="phone-screen">
-                        <div class="phone-notch"></div>
-                        <div class="phone-time">9:41</div>
-                        <div class="phone-date">MONDAY, 20 DECEMBER</div>
-                        <div class="phone-wallpaper"></div>
-                        <div class="phone-apps">
-                            <span class="phone-app-icon phone-app-phone">⌕</span>
-                            <span class="phone-app-icon phone-app-camera">◉</span>
-                            <span class="phone-app-icon phone-app-maps">◇</span>
-                            <span class="phone-app-icon phone-app-mail">✉</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    overview_tab, specifications_tab, display_tab = st.tabs(
+        ["Overview", "Specifications", "Display and camera"]
     )
-
-    if "study_messages" not in st.session_state:
-        st.session_state.study_messages = []
-    if "troubleshooting_result" not in st.session_state:
-        st.session_state.troubleshooting_result = ""
-    if "troubleshooting_error" not in st.session_state:
-        st.session_state.troubleshooting_error = ""
-
-    with st.sidebar:
-        st.header("About this app")
-        st.write("Use the maintenance library for immediate offline guidance. The troubleshooting assistant and study buddy send your prompt to Groq when GROQ_API_KEY is configured.")
-        st.caption(f"Configured model: {os.getenv('GROQ_MODEL', DEFAULT_MODEL).strip() or DEFAULT_MODEL}")
-        st.warning("Do not enter passwords, personal identifiers, or other sensitive information into AI prompts.")
-
-    maintenance_tab, troubleshooting_tab, study_tab = st.tabs(["Maintenance", "Troubleshooting", "Study Buddy"])
-    with maintenance_tab:
-        render_maintenance()
-    with troubleshooting_tab:
-        render_troubleshooting()
-    with study_tab:
-        render_study_buddy()
+    with overview_tab:
+        st.subheader("Designed for everyday use")
+        st.write(
+            "Explore a conceptual smartphone from every angle. The interactive model highlights "
+            "the metal frame, glass back, camera system, side controls, and a sample display."
+        )
+    with specifications_tab:
+        st.subheader("Sample specifications")
+        st.table(
+            {
+                "Specification": [
+                    "Display",
+                    "Resolution",
+                    "Frame",
+                    "Rear cameras",
+                    "Connectivity",
+                    "Battery",
+                ],
+                "Sample value": [
+                    "6.7-inch OLED",
+                    "1200 × 2600 pixels",
+                    "Aluminium alloy",
+                    "Triple-lens system",
+                    "5G, Wi-Fi 6, Bluetooth 5.3",
+                    "5000 mAh",
+                ],
+            }
+        )
+        st.caption("Values are illustrative examples, not specifications for a specific commercial device.")
+    with display_tab:
+        st.subheader("Display and camera")
+        st.write(
+            "The sample OLED display uses a high-contrast canvas texture with a restrained ambient "
+            "wallpaper. On the back, three rendered lens elements demonstrate a multi-camera layout. "
+            "These visual details are conceptual and do not represent measured optical performance."
+        )
 
 
 if __name__ == "__main__":
