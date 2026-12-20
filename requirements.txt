@@ -1,14 +1,3 @@
-streamlit>=1.40.0
-groq>=0.11.0
-python-dotenv>=1.0.1
-streamlit
-python-dotenv
-langchain
-langchain-community
-langchain-groq
-langchain-chroma
-langchain-huggingface
-sentence-transformers
-pypdf
-docx2txt
-google-genai
+streamlit>=1.40,<2
+groq>=0.11,<1
+python-dotenv>=1.0,<2

@@ -1,0 +1,218 @@
+import os
+from typing import Any
+
+import streamlit as st
+from dotenv import load_dotenv
+from groq import APIConnectionError, APIError, Groq
+
+load_dotenv()
+
+APP_TITLE = "Mobile Phone Technology | Maintenance & Study Buddy"
+DEFAULT_MODEL = "llama-3.3-70b-versatile"
+SYSTEM_INSTRUCTIONS = """You are a careful mobile-phone maintenance and technology study assistant. Give practical, clearly ordered, device-aware explanations. Distinguish likely causes from confirmed facts and ask for missing details when necessary. Never advise opening or puncturing a battery, bypassing safety/security protections, or attempting hazardous repairs. If a battery is swollen, a device is unusually hot, smoking, or has liquid damage, prioritize stopping use, disconnecting power if safe, and contacting a qualified repair professional. Do not claim to have diagnosed hardware with certainty. For study questions, explain concepts at the learner's level and include a short example or self-check when useful."""
+
+MAINTENANCE_TIPS = [
+    {
+        "category": "Battery and charging",
+        "title": "Keep charging temperatures moderate",
+        "detail": "Charge the phone in a cool, dry, ventilated place. If it becomes unusually hot, unplug it if safe, stop demanding tasks, and let it cool naturally. Do not put it in a refrigerator or freezer. A swollen battery needs professional service; do not press or puncture it.",
+    },
+    {
+        "category": "Battery and charging",
+        "title": "Check the charging path safely",
+        "detail": "Try a known-good, compatible cable and power adapter, then inspect the outside of the port for visible lint or damage. Do not insert metal tools or liquids into the port. If the connector is loose, burnt, or wet, stop charging and seek repair.",
+    },
+    {
+        "category": "Screen and handling",
+        "title": "Protect the display from pressure and impact",
+        "detail": "Use a well-fitted case and screen protector, and avoid carrying the phone where keys or heavy objects can press against it. Clean the screen with a soft microfiber cloth; avoid spraying cleaner directly onto the phone.",
+    },
+    {
+        "category": "Storage and performance",
+        "title": "Maintain free storage",
+        "detail": "Review storage settings, remove downloads you no longer need, and back up photos before deleting local copies. Keep some storage available for updates and temporary files. Avoid unknown 'cleaner' apps that request excessive permissions.",
+    },
+    {
+        "category": "Software and security",
+        "title": "Install updates from trusted settings",
+        "detail": "Install operating-system and app updates through the phone's built-in settings or official app store. Back up important data first, use a trusted network, and keep enough battery or connect to a reliable charger during a major update.",
+    },
+    {
+        "category": "Software and security",
+        "title": "Review app permissions",
+        "detail": "Periodically check which apps can use your location, camera, microphone, contacts, and files. Revoke permissions an app does not need, and uninstall apps you no longer use.",
+    },
+    {
+        "category": "Connectivity",
+        "title": "Refresh connections methodically",
+        "detail": "For a temporary Wi-Fi or mobile-network issue, toggle the affected connection off and on, then restart the phone if needed. Check airplane mode, coverage, and any carrier outage before resetting network settings, which can remove saved networks.",
+    },
+    {
+        "category": "Backup and data",
+        "title": "Verify backups before repairs or resets",
+        "detail": "Use the phone maker's or a trusted provider's backup feature, then confirm that recent photos, contacts, and important files are present in the backup account. A factory reset erases local data and should only be a last resort after verification.",
+    },
+]
+
+
+class MissingAPIKeyError(Exception):
+    """Raised when the Groq assistant is requested without configuration."""
+
+
+def groq_client() -> Groq:
+    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    if not api_key:
+        raise MissingAPIKeyError(
+            "AI features need GROQ_API_KEY. Add it as an environment variable in Render (or locally in an untracked .env file), then restart the app."
+        )
+    return Groq(api_key=api_key)
+
+
+def get_ai_response(messages: list[dict[str, str]], *, temperature: float = 0.4) -> str:
+    model = os.getenv("GROQ_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    try:
+        response: Any = groq_client().chat.completions.create(
+            model=model,
+            messages=[{"role": "system", "content": SYSTEM_INSTRUCTIONS}, *messages],
+            temperature=temperature,
+            max_tokens=1200,
+        )
+    except MissingAPIKeyError:
+        raise
+    except APIConnectionError as exc:
+        raise RuntimeError("Could not connect to Groq. Check the service/network and try again.") from exc
+    except APIError as exc:
+        status = getattr(exc, "status_code", None)
+        if status == 401:
+            message = "Groq rejected the configured API credentials. Verify GROQ_API_KEY in Render's environment settings."
+        elif status == 429:
+            message = "Groq rate limit or quota reached. Wait and try again, or check the Groq account limits."
+        elif status is not None and status >= 500:
+            message = "Groq is temporarily unavailable. Please try again shortly."
+        else:
+            message = "Groq could not complete the request. Check the model name in GROQ_MODEL and try again."
+        raise RuntimeError(message) from exc
+
+    if not response.choices or not response.choices[0].message.content:
+        raise RuntimeError("Groq returned an empty response. Please try again.")
+    return response.choices[0].message.content.strip()
+
+
+def show_ai_error(error: Exception) -> None:
+    st.error(str(error))
+
+
+def render_troubleshooting() -> None:
+    st.subheader("Troubleshooting guide")
+    st.write("Describe the symptoms and recent changes to get a structured, safety-first troubleshooting plan.")
+    with st.form("troubleshooting_form"):
+        device = st.text_input("Phone make and model", placeholder="For example: phone model, if known")
+        operating_system = st.selectbox("Platform", ["Android", "iPhone (iOS)", "Other / not sure"])
+        issue = st.selectbox(
+            "Main issue",
+            ["Battery or charging", "Won't turn on", "Screen or touch", "Wi-Fi or mobile network", "Slow, freezing, or restarting", "Camera or audio", "Storage or apps", "Other"],
+        )
+        symptoms = st.text_area("What happens? Include any error message", max_chars=1500)
+        recent_changes = st.text_area("Anything that changed shortly before this started? (optional)", max_chars=800)
+        submitted = st.form_submit_button("Get troubleshooting steps", type="primary")
+
+    if submitted:
+        if not symptoms.strip():
+            st.warning("Describe at least one symptom so the assistant can give relevant steps.")
+        else:
+            prompt = (
+                "Create a safe troubleshooting plan. Start with low-risk checks, order steps from easiest to more involved, "
+                "explain what each result means, and state when to stop and get professional help. Do not recommend a factory reset "
+                "unless all safe alternatives and a verified backup are discussed.\n\n"
+                f"Device: {device.strip() or 'Not provided'}\nPlatform: {operating_system}\nIssue: {issue}\n"
+                f"Symptoms: {symptoms.strip()}\nRecent changes: {recent_changes.strip() or 'None provided'}"
+            )
+            try:
+                st.session_state.troubleshooting_result = get_ai_response([{"role": "user", "content": prompt}])
+                st.session_state.troubleshooting_error = ""
+            except (MissingAPIKeyError, RuntimeError) as exc:
+                st.session_state.troubleshooting_error = str(exc)
+                st.session_state.troubleshooting_result = ""
+
+    if st.session_state.get("troubleshooting_error"):
+        st.error(st.session_state.troubleshooting_error)
+    if st.session_state.get("troubleshooting_result"):
+        st.markdown("#### Suggested steps")
+        st.markdown(st.session_state.troubleshooting_result)
+    st.caption("For smoke, a swollen battery, unusual heat, liquid inside the device, or electrical damage, stop using it and contact a qualified repair professional.")
+
+
+def render_maintenance() -> None:
+    st.subheader("Maintenance library")
+    st.write("Browse practical care guidance by topic or search for a particular concern.")
+    categories = ["All topics", *dict.fromkeys(tip["category"] for tip in MAINTENANCE_TIPS)]
+    selected_category = st.selectbox("Filter by topic", categories)
+    search = st.text_input("Search maintenance tips", placeholder="Try: battery, backup, permissions")
+    query = search.casefold().strip()
+    matches = [
+        tip for tip in MAINTENANCE_TIPS
+        if (selected_category == "All topics" or tip["category"] == selected_category)
+        and (not query or query in tip["title"].casefold() or query in tip["detail"].casefold() or query in tip["category"].casefold())
+    ]
+    if not matches:
+        st.info("No tips match that search. Try a broader term or choose All topics.")
+    for tip in matches:
+        with st.expander(f"{tip['title']}  ·  {tip['category']}"):
+            st.write(tip["detail"])
+
+
+def render_study_buddy() -> None:
+    st.subheader("Technology Study Buddy")
+    st.write("Ask about phone hardware, operating systems, wireless technology, repair concepts, or study topics. Request an explanation, worked example, flashcards, or a quiz.")
+    if st.button("Clear study conversation", key="clear_study_chat"):
+        st.session_state.study_messages = []
+        st.rerun()
+
+    for message in st.session_state.study_messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    prompt = st.chat_input("Ask a question or request a quiz")
+    if prompt:
+        st.session_state.study_messages.append({"role": "user", "content": prompt})
+        with st.chat_message("user"):
+            st.markdown(prompt)
+        with st.chat_message("assistant"):
+            with st.spinner("Preparing an explanation..."):
+                try:
+                    response = get_ai_response(st.session_state.study_messages[-12:])
+                    st.markdown(response)
+                    st.session_state.study_messages.append({"role": "assistant", "content": response})
+                except (MissingAPIKeyError, RuntimeError) as exc:
+                    show_ai_error(exc)
+
+
+def main() -> None:
+    st.set_page_config(page_title=APP_TITLE, page_icon="📱", layout="wide")
+    st.title("📱 Mobile Phone Technology")
+    st.caption("Practical maintenance guidance, structured troubleshooting, and an AI-powered study companion.")
+
+    if "study_messages" not in st.session_state:
+        st.session_state.study_messages = []
+    if "troubleshooting_result" not in st.session_state:
+        st.session_state.troubleshooting_result = ""
+    if "troubleshooting_error" not in st.session_state:
+        st.session_state.troubleshooting_error = ""
+
+    with st.sidebar:
+        st.header("About this app")
+        st.write("Use the maintenance library for immediate offline guidance. The troubleshooting assistant and study buddy send your prompt to Groq when GROQ_API_KEY is configured.")
+        st.caption(f"Configured model: {os.getenv('GROQ_MODEL', DEFAULT_MODEL).strip() or DEFAULT_MODEL}")
+        st.warning("Do not enter passwords, personal identifiers, or other sensitive information into AI prompts.")
+
+    maintenance_tab, troubleshooting_tab, study_tab = st.tabs(["Maintenance", "Troubleshooting", "Study Buddy"])
+    with maintenance_tab:
+        render_maintenance()
+    with troubleshooting_tab:
+        render_troubleshooting()
+    with study_tab:
+        render_study_buddy()
+
+
+if __name__ == "__main__":
+    main()
