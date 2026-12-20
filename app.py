@@ -3,12 +3,25 @@ from typing import Any
 
 import streamlit as st
 from dotenv import load_dotenv
-from groq import APIConnectionError, APIError, Groq
+from groq import (
+    APIConnectionError,
+    APIError,
+    AuthenticationError,
+    Groq,
+    NotFoundError,
+    RateLimitError,
+)
 
 load_dotenv()
 
 APP_TITLE = "Mobile Phone Technology | Maintenance & Study Buddy"
 DEFAULT_MODEL = "llama-3.3-70b-versatile"
+MODEL_FALLBACKS = (
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+    "openai/gpt-oss-20b",
+    "openai/gpt-oss-120b",
+)
 SYSTEM_INSTRUCTIONS = """You are a careful mobile-phone maintenance and technology study assistant. Give practical, clearly ordered, device-aware explanations. Distinguish likely causes from confirmed facts and ask for missing details when necessary. Never advise opening or puncturing a battery, bypassing safety/security protections, or attempting hazardous repairs. If a battery is swollen, a device is unusually hot, smoking, or has liquid damage, prioritize stopping use, disconnecting power if safe, and contacting a qualified repair professional. Do not claim to have diagnosed hardware with certainty. For study questions, explain concepts at the learner's level and include a short example or self-check when useful."""
 
 MAINTENANCE_TIPS = [
@@ -61,7 +74,7 @@ class MissingAPIKeyError(Exception):
 
 def groq_client() -> Groq:
     api_key = os.getenv("GROQ_API_KEY", "").strip()
-    if not api_key:
+    if not api_key or api_key == "your_groq_api_key":
         raise MissingAPIKeyError(
             "AI features need GROQ_API_KEY. Add it as an environment variable in Render (or locally in an untracked .env file), then restart the app."
         )
@@ -69,29 +82,90 @@ def groq_client() -> Groq:
 
 
 def get_ai_response(messages: list[dict[str, str]], *, temperature: float = 0.4) -> str:
-    model = os.getenv("GROQ_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
-    try:
-        response: Any = groq_client().chat.completions.create(
-            model=model,
+    model = os.getenv("GROQ_MODEL", "").strip() or DEFAULT_MODEL
+    client = groq_client()
+
+    def request(target_model: str) -> Any:
+        return client.chat.completions.create(
+            model=target_model,
             messages=[{"role": "system", "content": SYSTEM_INSTRUCTIONS}, *messages],
             temperature=temperature,
             max_tokens=1200,
         )
+
+    try:
+        response = request(model)
+    except NotFoundError:
+        candidates = list(MODEL_FALLBACKS)
+        try:
+            candidates.extend(
+                listed.id
+                for listed in client.models.list().data
+                if getattr(listed, "id", None)
+            )
+        except Exception:
+            candidates = list(MODEL_FALLBACKS)
+
+        tried = {model}
+        for candidate in candidates:
+            if candidate in tried:
+                continue
+            tried.add(candidate)
+            try:
+                response = request(candidate)
+                break
+            except (NotFoundError,):
+                continue
+            except APIConnectionError:
+                raise RuntimeError(
+                    "Could not connect to Groq. Check the service/network and try again."
+                )
+            except AuthenticationError:
+                raise RuntimeError(
+                    "Groq rejected the configured API credentials. Verify GROQ_API_KEY in Render's environment settings."
+                )
+            except RateLimitError:
+                raise RuntimeError(
+                    "Groq rate limit or quota reached. Wait and try again, or check the Groq account limits."
+                )
+            except APIError as exc:
+                status = getattr(exc, "status_code", None)
+                if status in (400, 404):
+                    continue
+                if status is not None and status >= 500:
+                    raise RuntimeError(
+                        "Groq is temporarily unavailable. Please try again shortly."
+                    )
+                raise RuntimeError(
+                    "Groq could not complete the request. Verify GROQ_MODEL and try again."
+                )
+        else:
+            raise RuntimeError(
+                f"The configured Groq model `{model}` is unavailable. Set GROQ_MODEL to a model enabled for your account."
+            )
     except MissingAPIKeyError:
         raise
     except APIConnectionError as exc:
         raise RuntimeError("Could not connect to Groq. Check the service/network and try again.") from exc
+    except AuthenticationError:
+        raise RuntimeError(
+            "Groq rejected the configured API credentials. Verify GROQ_API_KEY in Render's environment settings."
+        )
+    except RateLimitError:
+        raise RuntimeError(
+            "Groq rate limit or quota reached. Wait and try again, or check the Groq account limits."
+        )
     except APIError as exc:
         status = getattr(exc, "status_code", None)
-        if status == 401:
-            message = "Groq rejected the configured API credentials. Verify GROQ_API_KEY in Render's environment settings."
-        elif status == 429:
-            message = "Groq rate limit or quota reached. Wait and try again, or check the Groq account limits."
-        elif status is not None and status >= 500:
-            message = "Groq is temporarily unavailable. Please try again shortly."
-        else:
-            message = "Groq could not complete the request. Check the model name in GROQ_MODEL and try again."
-        raise RuntimeError(message) from exc
+        if status == 404:
+            raise RuntimeError(
+                f"The configured Groq model `{model}` is unavailable. Set GROQ_MODEL to a model enabled for your account."
+            ) from exc
+        if status is not None and status >= 500:
+            raise RuntimeError("Groq is temporarily unavailable. Please try again shortly.") from exc
+        raise RuntimeError(
+            "Groq could not complete the request. Verify GROQ_MODEL and try again."
+        ) from exc
 
     if not response.choices or not response.choices[0].message.content:
         raise RuntimeError("Groq returned an empty response. Please try again.")
