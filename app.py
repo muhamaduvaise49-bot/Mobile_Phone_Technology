@@ -278,79 +278,108 @@ def apply_modern_theme() -> None:
         .hero {
             position: relative;
             display: grid;
-            grid-template-columns: minmax(0, 1fr) minmax(200px, .7fr);
+            grid-template-columns: minmax(0, 1fr) minmax(260px, .82fr);
             align-items: center;
-            min-height: 340px;
+            min-height: 390px;
             overflow: hidden;
             background:
-                radial-gradient(ellipse at 75% 45%, rgba(86,215,255,.25), transparent 34%),
-                linear-gradient(120deg, #111b3d 0%, #233d8e 55%, #146c9b 100%);
-            border: 1px solid rgba(255,255,255,.15);
-            border-radius: 26px;
-            padding: 2rem 2.5rem;
+                radial-gradient(ellipse at 75% 52%, rgba(69,139,186,.2), transparent 35%),
+                radial-gradient(ellipse at 92% 10%, rgba(184,197,225,.09), transparent 38%),
+                linear-gradient(115deg, #10141d 0%, #182332 58%, #1b2c3b 100%);
+            border: 1px solid rgba(218,231,247,.16);
+            border-radius: 24px;
+            padding: 2.25rem 3rem;
             margin-bottom: 1.35rem;
             color: white;
-            box-shadow: 0 22px 60px rgba(24,52,124,.2);
+            box-shadow: 0 24px 60px rgba(16,26,43,.18);
         }
         .hero-copy {
             position: relative;
             z-index: 2;
-            max-width: 600px;
+            max-width: 560px;
         }
         .hero-kicker {
             display: inline-flex;
             align-items: center;
             gap: .45rem;
-            padding: .38rem .72rem;
-            border: 1px solid rgba(255,255,255,.22);
+            padding: .4rem .76rem;
+            border: 1px solid rgba(210,225,245,.22);
             border-radius: 999px;
-            background: rgba(255,255,255,.1);
-            color: #bdefff;
+            background: rgba(255,255,255,.055);
+            color: #c5d3e2;
             font-size: .73rem;
-            font-weight: 800;
-            letter-spacing: .13em;
+            font-weight: 700;
+            letter-spacing: .16em;
         }
         .hero h1 {
             color: white;
-            margin: 1rem 0 .45rem;
+            margin: 1.15rem 0 .6rem;
             font-size: clamp(2rem, 4vw, 3.2rem);
             line-height: 1.08;
+            letter-spacing: -.045em;
         }
         .hero p {
-            max-width: 500px;
-            color: rgba(239,246,255,.83);
-            margin: .45rem 0 0;
-            font-size: 1.05rem;
+            max-width: 470px;
+            color: rgba(226,234,244,.76);
+            margin: .65rem 0 0;
+            font-size: 1rem;
+            line-height: 1.7;
         }
         .hero-model-wrap {
+            position: relative;
             display: grid;
-            min-height: 280px;
+            min-height: 330px;
             place-items: center;
-            perspective: 900px;
+            perspective: 1100px;
+        }
+        .hero-model-wrap::before {
+            position: absolute;
+            width: 280px;
+            height: 280px;
+            border: 1px solid rgba(199,216,240,.12);
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(125,170,212,.1), transparent 68%);
+            content: "";
+            box-shadow: 0 0 70px rgba(94,149,201,.09), inset 0 0 45px rgba(94,149,201,.08);
+        }
+        .hero-model-wrap::after {
+            position: absolute;
+            bottom: 20px;
+            width: 175px;
+            height: 20px;
+            border-radius: 50%;
+            background: rgba(0,0,0,.52);
+            content: "";
+            filter: blur(13px);
+            transform: rotate(-8deg);
         }
         .phone-model {
             position: relative;
-            width: 142px;
-            height: 264px;
-            border: 3px solid #aebfe0;
-            border-radius: 29px;
-            padding: 7px;
-            background: linear-gradient(135deg, #18213a, #65718d 45%, #19223a 78%);
+            z-index: 1;
+            width: 156px;
+            height: 292px;
+            border: 1px solid #d5d9df;
+            border-radius: 35px;
+            padding: 6px;
+            background:
+                linear-gradient(112deg, #626a73 0%, #e1e4e6 12%, #6f7780 23%, #b8bec5 50%, #555e68 78%, #d2d7dc 100%);
             box-shadow:
-                17px 18px 0 -7px #263454,
-                22px 25px 35px rgba(3,10,30,.5),
-                inset 1px 0 2px rgba(255,255,255,.75);
-            transform: rotateY(-20deg) rotateX(7deg) rotateZ(-5deg);
+                7px 3px 0 -1px #555d67,
+                11px 6px 0 -2px #aab0b8,
+                24px 28px 42px rgba(0,0,0,.48),
+                inset 1px 0 2px rgba(255,255,255,.95);
+            transform: rotateY(-18deg) rotateX(5deg) rotateZ(-5deg);
             transform-style: preserve-3d;
-            animation: phone-float 5s ease-in-out infinite;
-            transition: transform .45s ease, box-shadow .45s ease;
+            animation: phone-float 7s ease-in-out infinite;
+            transition: transform .5s ease, box-shadow .5s ease;
         }
         .hero-model-wrap:hover .phone-model {
-            transform: rotateY(-8deg) rotateX(2deg) rotateZ(-1deg) translateY(-7px);
+            transform: rotateY(-8deg) rotateX(1deg) rotateZ(-1deg) translateY(-5px);
             box-shadow:
-                17px 18px 0 -7px #263454,
-                28px 34px 42px rgba(3,10,30,.55),
-                inset 1px 0 2px rgba(255,255,255,.75);
+                7px 3px 0 -1px #555d67,
+                11px 6px 0 -2px #aab0b8,
+                29px 35px 48px rgba(0,0,0,.54),
+                inset 1px 0 2px rgba(255,255,255,.95);
         }
         .phone-screen {
             position: relative;
@@ -358,75 +387,116 @@ def apply_modern_theme() -> None:
             height: 100%;
             flex-direction: column;
             overflow: hidden;
-            align-items: center;
-            border-radius: 21px;
-            padding: 32px 10px 12px;
+            align-items: stretch;
+            border-radius: 29px;
+            padding: 36px 12px 13px;
             background:
-                radial-gradient(circle at 75% 25%, rgba(151,250,255,.82), transparent 27%),
-                radial-gradient(circle at 18% 70%, rgba(136,114,255,.82), transparent 42%),
-                linear-gradient(155deg, #1d5ca7, #101b43 72%);
+                radial-gradient(ellipse at 70% 42%, rgba(98,174,211,.55), transparent 26%),
+                radial-gradient(ellipse at 23% 64%, rgba(79,110,175,.72), transparent 40%),
+                linear-gradient(156deg, #16283a, #0d1724 76%);
+            box-shadow: inset 0 0 0 1px rgba(255,255,255,.09), inset 0 0 28px rgba(5,12,22,.55);
         }
         .phone-notch {
             position: absolute;
             z-index: 2;
-            top: 8px;
+            top: 9px;
             left: 50%;
-            width: 54px;
-            height: 13px;
-            border-radius: 0 0 10px 10px;
-            background: #080d1a;
+            width: 62px;
+            height: 17px;
+            border: 1px solid rgba(255,255,255,.07);
+            border-radius: 12px;
+            background: #080b10;
             transform: translateX(-50%);
+        }
+        .phone-notch::after {
+            position: absolute;
+            top: 5px;
+            right: 7px;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #52667b, #101722 70%);
+            content: "";
         }
         .phone-time {
             align-self: flex-start;
             color: white;
-            font-size: 1.55rem;
-            font-weight: 700;
+            font-size: 1.7rem;
+            font-weight: 600;
             line-height: 1;
-            text-shadow: 0 2px 8px rgba(0,0,0,.2);
+            letter-spacing: -.04em;
+            text-shadow: 0 2px 12px rgba(0,0,0,.25);
         }
         .phone-date {
             align-self: flex-start;
-            margin-top: 5px;
-            color: rgba(255,255,255,.78);
-            font-size: .57rem;
+            margin-top: 7px;
+            color: rgba(236,243,250,.72);
+            font-size: .53rem;
+            letter-spacing: .03em;
         }
-        .phone-widget {
-            display: flex;
-            width: 100%;
+        .phone-wallpaper {
+            position: relative;
+            display: grid;
             flex: 1;
-            align-items: flex-end;
-            justify-content: center;
-            padding-bottom: 12px;
-            color: rgba(255,255,255,.9);
-            font-size: 2.8rem;
-            filter: drop-shadow(0 5px 8px rgba(0,0,0,.22));
+            place-items: center;
+        }
+        .phone-wallpaper::before, .phone-wallpaper::after {
+            position: absolute;
+            width: 113px;
+            height: 113px;
+            border: 1px solid rgba(218,239,250,.4);
+            border-radius: 50%;
+            background: linear-gradient(145deg, rgba(238,246,255,.28), rgba(71,128,172,.08) 42%, rgba(7,19,34,.64));
+            content: "";
+            box-shadow: inset -10px -8px 20px rgba(0,0,0,.22), 0 0 35px rgba(119,197,230,.16);
+        }
+        .phone-wallpaper::after {
+            width: 146px;
+            height: 146px;
+            border-color: rgba(204,231,246,.13);
+            background: transparent;
+            box-shadow: none;
         }
         .phone-apps {
             display: flex;
             width: 100%;
             justify-content: space-around;
-            padding: 6px 4px;
-            border: 1px solid rgba(255,255,255,.18);
-            border-radius: 14px;
-            background: rgba(255,255,255,.14);
-            font-size: .85rem;
+            padding: 7px 5px;
+            border: 1px solid rgba(255,255,255,.14);
+            border-radius: 15px;
+            background: rgba(255,255,255,.1);
             backdrop-filter: blur(8px);
         }
+        .phone-app-icon {
+            display: grid;
+            width: 21px;
+            height: 21px;
+            place-items: center;
+            border: 1px solid rgba(255,255,255,.17);
+            border-radius: 7px;
+            color: white;
+            font-size: .62rem;
+            font-weight: 700;
+            box-shadow: inset 0 1px 2px rgba(255,255,255,.25);
+        }
+        .phone-app-phone { background: linear-gradient(145deg, #71caa4, #319a78); }
+        .phone-app-camera { background: linear-gradient(145deg, #d6dae0, #797f8b); }
+        .phone-app-maps { background: linear-gradient(145deg, #71b5e5, #5276ba); }
+        .phone-app-mail { background: linear-gradient(145deg, #78b9ee, #417cc5); }
         .phone-side-button {
             position: absolute;
-            top: 72px;
-            right: -6px;
-            width: 4px;
-            height: 42px;
+            top: 70px;
+            right: -5px;
+            width: 3px;
+            height: 37px;
             border-radius: 0 4px 4px 0;
-            background: #c3cee2;
-            box-shadow: 0 51px 0 #b0bed7;
+            background: #e0e3e7;
+            box-shadow: 0 43px 0 #c6cbd1;
             transform: translateZ(-5px);
         }
         @keyframes phone-float {
             0%, 100% { translate: 0 0; }
-            50% { translate: 0 -9px; }
+            50% { translate: 0 -6px; }
         }
         @media (prefers-reduced-motion: reduce) {
             .phone-model { animation: none; }
@@ -447,7 +517,7 @@ def apply_modern_theme() -> None:
             .hero {
                 grid-template-columns: 1fr;
                 gap: .4rem;
-                padding: 1.4rem 1.25rem .4rem;
+                padding: 1.6rem 1.25rem .2rem;
                 text-align: center;
             }
             .hero-copy {
@@ -459,10 +529,10 @@ def apply_modern_theme() -> None:
                 font-size: .95rem;
             }
             .hero-model-wrap {
-                min-height: 245px;
+                min-height: 280px;
             }
             .phone-model {
-                transform: rotateY(-15deg) rotateX(5deg) rotateZ(-4deg) scale(.86);
+                transform: rotateY(-15deg) rotateX(4deg) rotateZ(-4deg) scale(.9);
             }
         }
         </style>
@@ -563,7 +633,7 @@ def main() -> None:
         """
         <div class="hero">
             <div class="hero-copy">
-                <span class="hero-kicker">✦ CARE&nbsp; · &nbsp;FIX&nbsp; · &nbsp;LEARN</span>
+                <span class="hero-kicker">MOBILE CARE&nbsp; / &nbsp;STUDY PLATFORM</span>
                 <h1>Mobile Phone<br>Technology</h1>
                 <p>Practical maintenance, structured troubleshooting, and AI-powered study support.</p>
             </div>
@@ -573,9 +643,14 @@ def main() -> None:
                     <div class="phone-screen">
                         <div class="phone-notch"></div>
                         <div class="phone-time">9:41</div>
-                        <div class="phone-date">Your phone, understood.</div>
-                        <div class="phone-widget">✦</div>
-                        <div class="phone-apps"><span>☎</span><span>◉</span><span>◎</span><span>✉</span></div>
+                        <div class="phone-date">MONDAY, 20 DECEMBER</div>
+                        <div class="phone-wallpaper"></div>
+                        <div class="phone-apps">
+                            <span class="phone-app-icon phone-app-phone">⌕</span>
+                            <span class="phone-app-icon phone-app-camera">◉</span>
+                            <span class="phone-app-icon phone-app-maps">◇</span>
+                            <span class="phone-app-icon phone-app-mail">✉</span>
+                        </div>
                     </div>
                 </div>
             </div>
